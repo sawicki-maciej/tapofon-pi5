@@ -141,30 +141,78 @@ impl Reader {
     }
 }
 
-#[derive(Default)]
+const MIN_EMPTY_READS: u32 = 3;
+
+pub fn removal_delay(value: &str) -> Result<Duration> {
+    let ms = value
+        .trim()
+        .parse::<u64>()
+        .context("Invalid removal delay")?;
+    ensure!((500..=10_000).contains(&ms), "Use 500 to 10000 ms");
+    Ok(Duration::from_millis(ms))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Event {
+    Ready,
+    Selected(String),
+    Gap { reads: u32, elapsed: Duration },
+}
+
+struct Absence {
+    since: Instant,
+    reads: u32,
+}
+
 pub struct Gate {
+    delay: Duration,
     armed: bool,
     last: Option<String>,
-    empty: u8,
+    absence: Option<Absence>,
 }
+
 impl Gate {
-    pub fn update(&mut self, card: Option<String>) -> Option<String> {
+    pub fn new(delay: Duration) -> Self {
+        Self {
+            delay,
+            armed: false,
+            last: None,
+            absence: None,
+        }
+    }
+
+    // Only successful empty polls count. A timer or a slow SPI transaction
+    // alone cannot re-arm a card. Startup uses the same confirmation window.
+    pub fn update(&mut self, card: Option<String>, now: Instant) -> Option<Event> {
         match card {
+            None if self.armed && self.last.is_none() => None,
             None => {
-                self.empty = self.empty.saturating_add(1);
-                if self.empty >= 3 {
-                    self.last = None;
-                    self.armed = true
-                }
-                None
-            }
-            Some(tag) => {
-                self.empty = 0;
-                if !self.armed || self.last.as_ref() == Some(&tag) {
+                let gap = self.absence.get_or_insert(Absence {
+                    since: now,
+                    reads: 0,
+                });
+                gap.reads = gap.reads.saturating_add(1);
+                if gap.reads < MIN_EMPTY_READS || now.duration_since(gap.since) < self.delay {
                     return None;
                 }
+                self.absence = None;
+                self.last = None;
+                self.armed = true;
+                Some(Event::Ready)
+            }
+            Some(tag) => {
+                let gap = self.absence.take();
+                if !self.armed {
+                    return None;
+                }
+                if self.last.as_ref() == Some(&tag) {
+                    return gap.map(|gap| Event::Gap {
+                        reads: gap.reads,
+                        elapsed: now.duration_since(gap.since),
+                    });
+                }
                 self.last = Some(tag.clone());
-                Some(tag)
+                Some(Event::Selected(tag))
             }
         }
     }
@@ -211,17 +259,97 @@ mod tests {
         reverse_wire_bits(&mut bytes);
         assert_eq!(bytes, [0x01, 0x02, 0x03, 0xd4, 0x4a]);
     }
+    fn poll(gate: &mut Gate, start: Instant, ms: u64, card: &str) -> Option<Event> {
+        gate.update(
+            (!card.is_empty()).then(|| card.into()),
+            start + Duration::from_millis(ms),
+        )
+    }
+
+    fn ready(start: Instant, ms: u64) -> Gate {
+        let mut gate = Gate::new(Duration::from_millis(ms));
+        for time in [0, 100, ms - 1] {
+            assert_eq!(poll(&mut gate, start, time, ""), None);
+        }
+        assert_eq!(poll(&mut gate, start, ms, ""), Some(Event::Ready));
+        assert_eq!(poll(&mut gate, start, ms + 100, ""), None);
+        gate
+    }
+
     #[test]
-    fn boot_with_card_requires_removal() {
-        let mut gate = Gate::default();
-        for _ in 0..20 {
-            assert_eq!(gate.update(Some("A".into())), None);
+    fn boot_with_card_requires_confirmed_removal() {
+        let start = Instant::now();
+        let mut g = Gate::new(Duration::from_millis(1500));
+        for (t, id) in [
+            (0, "A"),
+            (300, ""),
+            (500, ""),
+            (700, ""),
+            (800, "A"),
+            (5000, "A"),
+            (6000, ""),
+            (8000, ""),
+        ] {
+            assert_eq!(poll(&mut g, start, t, id), None);
         }
-        for _ in 0..3 {
-            assert_eq!(gate.update(None), None);
+        // Two empty reads far apart are insufficient.
+        assert_eq!(poll(&mut g, start, 8100, ""), Some(Event::Ready));
+        assert_eq!(
+            poll(&mut g, start, 8200, "A"),
+            Some(Event::Selected("A".into()))
+        );
+    }
+
+    #[test]
+    fn intermittent_reads_do_not_restart_a_held_card() {
+        let start = Instant::now();
+        let mut g = ready(start, 1500);
+        assert_eq!(
+            poll(&mut g, start, 1700, "A"),
+            Some(Event::Selected("A".into()))
+        );
+        for cycle in 0..100 {
+            let at = 1800 + 1600 * cycle;
+            for i in 0..15 {
+                assert_eq!(poll(&mut g, start, at + i * 100, ""), None);
+            }
+            assert_eq!(
+                poll(&mut g, start, at + 1499, "A"),
+                Some(Event::Gap {
+                    reads: 15,
+                    elapsed: Duration::from_millis(1499)
+                })
+            );
+            assert_eq!(poll(&mut g, start, at + 1500, "A"), None);
         }
-        assert_eq!(gate.update(Some("A".into())), Some("A".into()));
-        assert_eq!(gate.update(Some("A".into())), None);
+    }
+
+    #[test]
+    fn new_card_is_immediate_and_repeating_requires_a_full_gap() {
+        let start = Instant::now();
+        let mut g = ready(start, 2500);
+        for (t, id) in [(2700, "A"), (2800, "B")] {
+            assert_eq!(poll(&mut g, start, t, id), Some(Event::Selected(id.into())));
+        }
+        for t in [3000, 3500, 4500, 5499] {
+            assert_eq!(poll(&mut g, start, t, ""), None);
+        }
+        assert_eq!(poll(&mut g, start, 5500, ""), Some(Event::Ready));
+        assert_eq!(
+            poll(&mut g, start, 5600, "B"),
+            Some(Event::Selected("B".into()))
+        );
+        assert_eq!(poll(&mut g, start, 5700, "B"), None);
+    }
+
+    #[test]
+    fn delay_range_matches_the_nix_option() {
+        for ms in ["500", "1500\n", "10000"] {
+            assert!(removal_delay(ms).is_ok());
+        }
+        for ms in ["", "0", "499", "10001", "oops", "1.5"] {
+            assert!(removal_delay(ms).is_err());
+        }
     }
     #[test]
     fn malformed_frames_never_panic() {
@@ -242,14 +370,5 @@ mod tests {
             }
         }
         assert!(uid(&[]).is_err());
-    }
-    #[test]
-    fn gate() {
-        let mut g = Gate::default();
-        let hits = ["A", "", "", "", "A", "A", "", "A", "B", "", "", "", "B"]
-            .into_iter()
-            .filter_map(|s| g.update((!s.is_empty()).then(|| s.to_owned())))
-            .collect::<Vec<_>>();
-        assert_eq!(hits, ["A", "B", "B"]);
     }
 }

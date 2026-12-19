@@ -90,7 +90,13 @@ async fn playback(mut inbox: Inbox) {
 
 fn scan(live: bool) -> Result<()> {
     let mut dev = nfc::Reader::open()?;
-    let mut gate = nfc::Gate::default();
+    let setting = match fs::read_to_string("/etc/tapofon/card-removal-ms") {
+        Ok(value) => value,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "1500".into(),
+        Err(e) => return Err(e.into()),
+    };
+    let delay = nfc::removal_delay(&setting)?;
+    let mut gate = nfc::Gate::new(delay);
     let (sender, inbox) = tokio::sync::watch::channel(None);
     if live {
         // Keep polling SPI while an older selection waits on the mount or MPD.
@@ -99,28 +105,42 @@ fn scan(live: bool) -> Result<()> {
             .name("playback".into())
             .spawn(move || executor.block_on(playback(inbox)))?;
     }
-    println!("Remove the card, wait a second, then present one card.");
+    println!(
+        "Remove the card. Confirming absence for at least {} ms.",
+        delay.as_millis()
+    );
     loop {
-        if let Some(uid) = gate.update(dev.scan()?) {
-            if live {
-                match cards(Path::new(CARDS)) {
-                    Ok(map) => {
-                        if let Some(path) = map.get(&uid) {
-                            sender
-                                .send(Some(Selection {
-                                    path: path.clone(),
-                                    time: std::time::Instant::now(),
-                                }))
-                                .map_err(|_| anyhow::anyhow!("Playback worker unavailable"))?;
-                        } else {
-                            eprintln!("Unassigned card. Queue unchanged.");
-                        }
-                    }
-                    Err(_) => eprintln!("Cannot read card assignments. Check cards.json."),
-                }
-            } else {
-                println!("UID {uid}");
+        let sample = dev.scan()?;
+        match gate.update(sample, std::time::Instant::now()) {
+            Some(nfc::Event::Ready) if !live => println!("Ready for a card"),
+            Some(nfc::Event::Gap { reads, elapsed }) if !live => {
+                println!(
+                    "Read gap: {reads} empty polls, {} ms until the same card returned",
+                    elapsed.as_millis()
+                );
             }
+            Some(nfc::Event::Selected(uid)) => {
+                if live {
+                    match cards(Path::new(CARDS)) {
+                        Ok(map) => {
+                            if let Some(path) = map.get(&uid) {
+                                sender
+                                    .send(Some(Selection {
+                                        path: path.clone(),
+                                        time: std::time::Instant::now(),
+                                    }))
+                                    .map_err(|_| anyhow::anyhow!("Playback worker unavailable"))?;
+                            } else {
+                                eprintln!("Unassigned card. Queue unchanged.");
+                            }
+                        }
+                        Err(_) => eprintln!("Cannot read card assignments. Check cards.json."),
+                    }
+                } else {
+                    println!("UID {uid}");
+                }
+            }
+            _ => {}
         }
         thread::sleep(POLL);
     }
