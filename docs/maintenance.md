@@ -85,9 +85,10 @@ bash tests/config.sh
 For a quick edit run `cargo test --locked`. The integration test isolates
 localhost, generates two FLAC files, simulates BlueALSA, exercises a real MPD
 with null output and opens a pseudo-terminal twice. A missing initial MPD
-database and a broken pipe at deliberate unplug are expected. The disposable CI runner
-uses its own loopback after stopping distro MPD and checking port 6600.
-Local tests default to a private network namespace. No household
+database and a broken pipe at deliberate unplug are expected. Hosted Ubuntu
+uses sudo to create the network and mount namespaces, then setpriv to run
+the test as the unprivileged runner. Local tests use rootless bubblewrap.
+No household
 credentials or devices are used.
 
 [The panel repository](https://github.com/sawicki-maciej/tapofon-paneld/blob/c2f88d16844c305452e4a8804b43b365a960e02f/PROTOCOL.md)

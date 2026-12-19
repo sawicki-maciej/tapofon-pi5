@@ -6,17 +6,18 @@ bin=${TAPOFON_BIN:-$PWD/target/debug/tapofon}
 [[ -x $bin ]] || { echo 'First run cargo build --locked'; exit 1; }
 mpd=$(command -v mpd)
 net=(--unshare-net)
-if [[ ${TAPOFON_TEST_SHARE_LOOPBACK:-0} == 1 ]]; then
-  if (exec 4<>/dev/tcp/127.0.0.1/6600) 2>/dev/null; then
-    echo 'Port 6600 already in use. Aborting.' >&2
-    exit 1
-  fi
-  net=()
+launcher=(bwrap)
+# Ubuntu hosted runners restrict unprivileged user namespace creation. Let the
+# runner create only the sandbox, then drop privileges before running the test.
+inner=(/bin/bash /tmp/test)
+if [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]; then
+  launcher=(sudo -n bwrap)
+  inner=(/usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs "${inner[@]}")
 fi
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 cp tests/panel.py "$t/panel.py"
-mkdir -p "$t"/{local,bin,music/nas/empty} "$t/music/nas/Łódź"
+mkdir -p "$t"/{local,bin,serial,music/nas/empty} "$t/music/nas/Łódź"
 ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=440:duration=25' "$t/music/nas/Łódź/01.flac"
 cp "$t/music/nas/Łódź/01.flac" "$t/music/nas/Łódź/02.flac"
 echo '00:00:5E:00:53:01' > "$t/local/speaker"
@@ -87,10 +88,11 @@ echo 'OK - MPD, file, sorted album, missing speaker, empty library and bad paths
 EOF
 opts=()
 [[ ! -d /nix/store ]] || opts+=(--ro-bind /nix/store /nix/store)
-bwrap "${net[@]}" --die-with-parent --ro-bind /usr /usr --ro-bind /etc /etc \
+"${launcher[@]}" "${net[@]}" --die-with-parent --ro-bind /usr /usr --ro-bind /etc /etc \
   --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 \
-  "${opts[@]}" --proc /proc --dev /dev --bind "$t" /tmp \
+  "${opts[@]}" --proc /proc --dev /dev --bind "$t/serial" /dev/serial --bind "$t" /tmp \
+  --perms 0755 --dir /srv --perms 0755 --dir /var --perms 0755 --dir /var/lib \
   --bind "$t/local" /var/lib/tapofon-local --ro-bind "$t/music" /srv/tapofon \
   --ro-bind "$bin" /tmp/bin/tapofon --ro-bind "$mpd" /tmp/bin/mpd \
   --setenv PATH /tmp/bin:/usr/bin:/bin --setenv HOME /tmp --chdir /tmp \
-  /bin/bash /tmp/test
+  "${inner[@]}"

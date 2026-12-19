@@ -28,11 +28,7 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.100.1
         run: |
-          # Hosted Ubuntu blocks RTM_NEWADDR in a fresh user namespace.
-          # Only this disposable VM uses its own loopback. Keep the port guard.
-          sudo systemctl stop mpd.socket || true
-          sudo systemctl stop mpd.service
-          TAPOFON_TEST_SHARE_LOOPBACK=1 bash scripts/check
+          bash scripts/check
           cargo check --locked --target aarch64-unknown-linux-gnu
       - name: Compare local fixtures with the pinned panel commit
         run: bash scripts/check-protocol
