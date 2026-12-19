@@ -3,7 +3,7 @@
 ## Everyday use
 
 Power on the D12 in Bluetooth mode and start the player with an empty reader.
-Place one known card. Lift it and wait one second before choosing it again.
+Place one known card. With default settings, lift it for about two seconds before choosing it again.
 Turn the knob to adjust volume and press once to pause or continue. After a
 network or speaker failure, restore connectivity and tap again. The Pi cannot
 switch the D12 from AUX or turn on the speaker.
@@ -40,8 +40,25 @@ Never paste an unredacted report into a public issue.
 | Panel waiting | `ls -l /dev/serial/by-*/`, `journalctl -b -u tapofon-paneld`. Re-select the link after changing USB sockets. |
 | Cooling | Read `/sys/class/thermal/thermal_zone0/temp` in millidegrees Celsius during indexing and an hour of playback. Check kernel logs for throttling. |
 
-The reader gates new selections after three empty polls and ignores a card held
-at boot. A worker retains the newest known choice, checking its age and whether
+## Card removal and read gaps
+
+On boot the reader must see an empty field before accepting a card. It confirms
+removal only after at least three consecutive successful empty polls spanning
+`cardRemovalMs` from the first empty poll. The default is 1500 ms. A positive
+read resets the interval. A different UID can select immediately once armed.
+A communication error restarts the reader with the initial gate closed.
+
+Stop the service with `systemctl stop tapofon`, then use `tapofon scan`.
+Test a stationary covered card on the bench and inside the closed case.
+Record the longest `Read gap` without sharing UIDs. A sustained loss of signal
+looks like a real removal and can restart a track. If the reader says
+`Ready for a card` prematurely, check antenna clearance, wiring and alignment
+first. Set the profile delay above observed gaps with margin, rebuild, and
+repeat the test. Longer delays also slow deliberate repeats. Confirm the
+deployed setting with `cat /etc/tapofon/card-removal-ms`. After scanning,
+restart the configured service with `systemctl start tapofon`.
+
+A worker retains the newest known choice, checking its age and whether
 it was superseded before starting playback. A timed-out selection is never
 retried automatically. Speaker and active path checks are periodic. Short
 outages between polls can go undetected. Test actual disconnects before daily use.
@@ -72,9 +89,29 @@ nixos-rebuild build --flake .#tapofon
 nixos-rebuild switch --flake .#tapofon
 ```
 
-For a customised host, set `export TAPOFON_HOSTNAME=player-2` and include
-`--impure` on both rebuild commands. If a switch breaks playback but SSH still
-works, run `nixos-rebuild switch --rollback`, then check the hostname, network,
+### Named players
+
+The flake reads a non-flake input called `profiles`. Its `devices.json` maps
+hostnames to typed Nix options. The only tuning option is `cardRemovalMs`,
+an integer between 500 and 10000. Use lowercase letters, digits and hyphens
+for names, starting with a letter and ending with a letter or digit, up to 63
+characters. Use public names because profile data enters the Nix store.
+
+For updates, keep a dedicated directory containing only `devices.json` with
+the same profiles used at image build time. For a one-off named build, the
+equivalent file is `{"player-2": {}}`. Replace the name and directory below.
+Run the build first and inspect the result before switching.
+
+```sh
+nixos-rebuild build --flake .#player-2 --override-input profiles "path:$HOME/tapofon-profiles"
+nixos-rebuild switch --flake .#player-2 --override-input profiles "path:$HOME/tapofon-profiles"
+```
+
+Each device reuses the same locked Pi modules and application. The override
+does not edit the project lock. Never pass a home directory as a flake input.
+
+If a switch breaks playback but SSH still works, run
+`nixos-rebuild switch --rollback`, then check the hostname, network,
 mount, cards and panel. If access is lost, power down and recover on the spare
 card. A generation rollback does not roll back state. Update and recovery
 procedures still require a physical rehearsal.
@@ -114,7 +151,8 @@ The [Pi flake](https://github.com/nvmd/nixos-raspberrypi) pins the kernel,
 firmware and nixpkgs. The SD workflow uses its signed Cachix cache. Only add
 its public key and substituter from the workflow locally if you trust that cache.
 The workflow builds on native ARM64. To repeat the additional image checks on
-an ARM64 builder, keep the same hostname environment and Nix store as the build.
+an ARM64 builder, use the same Nix store and the same optional name and JSON
+arguments as for `scripts/build-image`.
 Install mtools, e2fsprogs, jq and the integration test dependencies. Allow at
 least 6 GB free in the temporary directory.
 

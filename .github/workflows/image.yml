@@ -6,6 +6,10 @@ on:
         description: Optional public hostname (letters, digits and hyphens)
         required: false
         type: string
+      card_removal_ms:
+        description: Optional NFC removal threshold in milliseconds (500–10000, default 1500)
+        required: false
+        type: string
   push:
     tags: ['v*']
 permissions:
@@ -14,6 +18,8 @@ jobs:
   image:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
+    env:
+      DEVICE: ${{ inputs.hostname || 'tapofon' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,26 +30,32 @@ jobs:
             experimental-features = nix-command flakes
             extra-substituters = https://nixos-raspberrypi.cachix.org
             extra-trusted-public-keys = nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=
-      - name: Build native ARM64 image
+      - name: Prepare optional reader setting
+        if: inputs.card_removal_ms != ''
         env:
-          TAPOFON_HOSTNAME: ${{ inputs.hostname }}
+          DELAY: ${{ inputs.card_removal_ms }}
+        run: |
+          source scripts/device
+          select_device "$DEVICE"
+          [[ $DELAY =~ ^[1-9][0-9]{2,4}$ && $DELAY -ge 500 && $DELAY -le 10000 ]]
+          printf '{"%s":{"cardRemovalMs":%s}}\n' "$device" "$DELAY" > "$RUNNER_TEMP/devices.json"
+          echo "PROFILE_FILE=$RUNNER_TEMP/devices.json" >> "$GITHUB_ENV"
+      - name: Build native ARM64 image
         run: |
           test "$(uname -m)" = aarch64
           df -h /
           bash tests/scripts.sh
-          bash scripts/build-image
+          bash scripts/build-image "$DEVICE" "${PROFILE_FILE:-}"
       - name: Verify both partitions and exercise the ARM64 services
-        env:
-          TAPOFON_HOSTNAME: ${{ inputs.hostname }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends mtools e2fsprogs jq bubblewrap ffmpeg
-          bash tests/image.sh
-          bash tests/native.sh
+          bash tests/image.sh "$DEVICE" "${PROFILE_FILE:-}"
+          bash tests/native.sh "$DEVICE" "${PROFILE_FILE:-}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tapofon-rpi5-${{ github.sha }}
-          path: dist/tapofon-rpi5.img.zst*
+          name: tapofon-rpi5-${{ inputs.hostname || 'tapofon' }}-${{ github.sha }}
+          path: dist/**/tapofon-rpi5.img.zst*
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

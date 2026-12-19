@@ -2,29 +2,39 @@
   description = "Tapofon NFC album player for Raspberry Pi 5";
   inputs.rpi.url = "github:nvmd/nixos-raspberrypi/3b89730ac5a2db89858efe45952c3fe4ca8e7b8b";
 
-  outputs = { self, rpi }:
+  # Public, declarative build settings. Never put device state here.
+  inputs.profiles = { url = "path:./profiles"; flake = false; };
+
+  outputs = { self, rpi, profiles }:
     let
       inherit (rpi.inputs) nixpkgs;
       inherit (nixpkgs) lib;
       linux = lib.genAttrs [ "aarch64-linux" "x86_64-linux" ];
-      # Pure builds always use the generic default. Only the optional,
-      # non-secret build parameter needs --impure.
-      hostname = builtins.getEnv "TAPOFON_HOSTNAME";
-      pi = rpi.lib.nixosSystem {
-        modules = [
-          rpi.nixosModules.raspberry-pi-5.base
-          rpi.nixosModules.raspberry-pi-5.bluetooth
-          rpi.nixosModules.sd-image
-          ./nix/pi.nix
-          { networking.hostName = if hostname == "" then "tapofon" else hostname; }
-        ];
-      };
+      devices = builtins.fromJSON (builtins.readFile (profiles + "/devices.json"));
+      mkPlayer = name: settings:
+        if builtins.match "[a-z]([a-z0-9-]{0,61}[a-z0-9])?" name == null then
+          throw "Invalid Tapofon device name"
+        else rpi.lib.nixosSystem {
+          modules = [
+            rpi.nixosModules.raspberry-pi-5.base
+            rpi.nixosModules.raspberry-pi-5.bluetooth
+            rpi.nixosModules.sd-image
+            ./nix/pi.nix
+            ./nix/device.nix
+            {
+              networking.hostName = name;
+              services.tapofon = settings;
+            }
+          ];
+        };
+      players = lib.mapAttrs mkPlayer devices;
     in {
-      nixosConfigurations.tapofon = pi;
+      nixosConfigurations = players;
       packages = linux (system: {
         default = self.packages.${system}.tapofon;
         tapofon = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { };
-        sdImage = pi.config.system.build.sdImage;
+      } // lib.optionalAttrs (players ? tapofon) {
+        sdImage = players.tapofon.config.system.build.sdImage;
       });
       checks = linux (system: { inherit (self.packages.${system}) tapofon; });
       devShells = linux (system:

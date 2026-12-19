@@ -17,12 +17,13 @@ z SPI 3,3 V, karty ISO 14443A, osobno zasilany D12 i zaufaną sieć domową.
 
 Na komputerze otwórz [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
 Zaloguj się do GitHuba, wybierz udany przebieg na `main` i pobierz artefakt
-`tapofon-rpi5-<commit>`. Po 14 dniach artefakt wygasa. Mając uprawnienia
+`tapofon-rpi5-<urządzenie>-<commit>`. Po 14 dniach artefakt wygasa. Mając uprawnienia
 do zapisu, możesz wybrać **Run workflow**. Opcjonalnie podaj neutralną nazwę
-hosta. Domyślna to `tapofon`. Parametry i logi są publiczne. Nie podawaj tam
+hosta i próg `card_removal_ms`. Domyślne wartości to `tapofon` i 1500 ms.
+Parametry i logi są publiczne. Nie podawaj tam
 danych sieci, haseł ani kluczy.
 
-Rozpakuj ZIP. W jego katalogu sprawdź sumę, kompresję i rozpakuj obraz.
+Rozpakuj ZIP. W katalogu z plikiem .zst sprawdź sumę, kompresję i rozpakuj obraz.
 Na macOS zainstaluj wcześniej zstd przez `brew install zstd`. Na Linuksie
 możesz użyć `sha256sum -c`. Po każdym błędzie przerwij.
 
@@ -32,11 +33,26 @@ zstd -t tapofon-rpi5.img.zst
 zstd -d tapofon-rpi5.img.zst
 ```
 
-Alternatywnie na Linuksie ARM64 z Nix, Bash, GNU coreutils, zstd i kilkudziesięcioma
-GB miejsca uruchom w klonie `bash scripts/build-image` lub
-`TAPOFON_HOSTNAME=player-2 bash scripts/build-image`. Wyniki będą w `dist/`.
-Na Apple Silicon użyj maszyny wirtualnej z Linuksem ARM64. Linux x86 wymaga
-buildera ARM albo emulatora.
+Do budowania lokalnie przygotuj Linux ARM64, Nix 2.26 lub nowszy, Bash,
+GNU coreutils, zstd i kilkadziesiąt GB miejsca. Na Apple Silicon użyj maszyny
+wirtualnej z Linuksem ARM64. Linux x86 wymaga buildera ARM albo emulatora.
+Polecenie `bash scripts/build-image` zapisze domyślny obraz w `dist/`.
+Własną nazwę możesz podać od razu przez `bash scripts/build-image player-2`.
+
+Dla kilku egzemplarzy skopiuj [devices.json](examples/devices.json) poza
+repozytorium i wybierz dla każdego neutralną nazwę. Będzie też nazwą hosta.
+Plik trafi do magazynu Nix, więc wpisuj tylko publiczne ustawienia. Uruchom
+budowanie dla każdego egzemplarza osobno.
+
+```sh
+bash scripts/build-image player-1 examples/devices.json
+bash scripts/build-image player-2 examples/devices.json
+```
+
+Przykłady tworzą oddzielne obrazy w `dist/player-1/` i `dist/player-2/`.
+Podstaw ścieżkę do własnego pliku. Drugi profil ma próg `cardRemovalMs`
+wynoszący 2500 ms zamiast domyślnych 1500 ms. SSH, sieć, głośnik i mapę kart
+skonfiguruj osobno na każdym urządzeniu. [Aktualizacje i serwis](docs/maintenance.md).
 
 ## 2. Przygotuj kartę i logowanie
 
@@ -102,8 +118,16 @@ ls -l /dev/spidev0.0
 tapofon scan
 ```
 
-Szukaj komunikatu `PN532 firmware`. Przed kolejnym przyłożeniem odczekaj
-sekundę bez karty. Zapisz UID prywatnie i powtórz skan dziesięciu kart
+Szukaj komunikatu `PN532 firmware`. Zostaw czytnik pusty do pojawienia się
+`Ready for a card`. Najpierw połóż kartę z okładką na dwie minuty bez ruchu.
+Powtórz próbę przez ściankę obudowy. Na każde położenie powinien pojawić się
+jeden UID. `Read gap` podaje liczbę pustych odczytów i czas do odzyskania
+odczytu. Jeśli przy nieruchomej karcie pojawi się `Ready for a card`, sprawdź
+ułożenie i odległość od anteny. W razie potrzeby zwiększ `cardRemovalMs`
+w profilu i powtórz próbę przed odtwarzaniem.
+
+Zdejmij kartę i poczekaj na `Ready for a card`, zanim ponownie ją położysz.
+Zapisz UID prywatnie i powtórz skan dziesięciu kart
 w odwrotnej kolejności. Sprawdź stabilność i unikalność przed wydrukiem
 okładek. Program tylko czyta karty. Identyczne UID wybiorą tę samą muzykę.
 Zakończ przez Ctrl+C.
@@ -176,9 +200,10 @@ systemctl start tapofon
 systemctl status tapofon
 ```
 
-Po sekundzie bez karty przyłóż jedną. Pozostawienie karty nie powtarza albumu.
-Po zabraniu muzyka gra dalej. Kolejna karta zmienia wybór. Ponowne położenie
-tej samej po zdjęciu zaczyna od początku. Nieznana karta zachowuje kolejkę.
+Przy ustawieniach domyślnych zostaw czytnik pusty przez około dwie sekundy
+przed pierwszym lub ponownym przyłożeniem. Krótkie przerwy odczytu są ignorowane.
+Po zabraniu muzyka gra dalej. Inna karta od razu zmienia wybór. Ponowne położenie
+tej samej po potwierdzonym zdjęciu zaczyna od początku. Nieznana karta zachowuje kolejkę.
 Po zmianie przypisania wystarczy nowe przyłożenie. Po każdym `scan` ponownie
 uruchom usługę. Automatyczny start wymaga pliku przypisań.
 
@@ -190,6 +215,8 @@ Limit pokrętła nie ogranicza fizycznego regulatora D12 ani bezpośrednich klie
 
 ## 7. Sprawdź przed montażem
 
+- Zostaw kartę na czytniku na czas utworu. Obserwuj w `mpc status`, czy
+  utwór nie startuje ponownie, zwłaszcza w zamkniętej obudowie.
 - Zrestartuj Pi z kartą na czytniku. Powinno być cicho do zdjęcia i ponownego
   przyłożenia. Sprawdź zatrzymanie po ostatnim utworze.
 - Wyłącz D12 na pół minuty i włącz ponownie. Poczekaj na powrót PCM.

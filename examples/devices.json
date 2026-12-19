@@ -1,0 +1,4 @@
+{
+  "player-1": {},
+  "player-2": { "cardRemovalMs": 2500 }
+}

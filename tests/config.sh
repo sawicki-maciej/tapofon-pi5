@@ -2,9 +2,18 @@
 # Evaluate the pinned hardware and services as one JSON document.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TAPOFON_HOSTNAME=bench-1 nix eval --impure --json .#nixosConfigurations.tapofon.config --apply '
+source scripts/device
+select_device
+[[ $(device_nix eval .networking.hostName --raw) == tapofon ]]
+select_device bench-1
+[[ $(device_nix eval .networking.hostName --raw) == bench-1 ]]
+select_device player-1 examples/devices.json
+[[ $(device_nix eval .services.tapofon.cardRemovalMs --json) == 1500 ]]
+select_device player-2 examples/devices.json
+device_nix eval "" --json --apply '
   c: {
     inherit (c.networking) hostName;
+    delay = c.environment.etc."tapofon/card-removal-ms".text;
     inherit (c.sdImage) firmwarePartitionName;
     overlay = c.hardware.raspberry-pi.config.all.dt-overlays."spi0-1cs";
     mpd = c.services.mpd.settings;
@@ -20,7 +29,8 @@ TAPOFON_HOSTNAME=bench-1 nix eval --impure --json .#nixosConfigurations.tapofon.
 ' | python3 -c '
 import json,sys
 c=json.load(sys.stdin)
-assert c["hostName"]=="bench-1"
+assert c["hostName"]=="player-2"
+assert c["delay"]=="2500\n"
 assert c["firmwarePartitionName"]=="FIRMWARE"
 cs=c["overlay"]["params"]["cs0_pin"]
 assert c["overlay"]["enable"] and cs["enable"] and cs["value"]==5
@@ -35,3 +45,16 @@ assert "a2dp-source" in " ".join(c["audio"])
 assert c["player"]==c["panel"]=="tapofon"
 print("NixOS configuration checks passed")
 '
+
+tmp=$(mktemp -d)
+trap 'rm -r "$tmp"' EXIT
+select_device test-unit "$tmp/devices.json"
+for delay in 499 10001 '"1500"'; do
+  printf '{"test-unit":{"cardRemovalMs":%s}}\n' "$delay" > "$profile_file"
+  if device_nix eval .services.tapofon.cardRemovalMs --json > "$tmp/value" 2> "$tmp/log"; then
+    echo "Unexpected acceptance of $delay" >&2
+    exit 1
+  fi
+  grep -q 'cardRemovalMs' "$tmp/log"
+done
+echo 'Device name, profile selection and timing limits passed'

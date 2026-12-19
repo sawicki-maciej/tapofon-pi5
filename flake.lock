@@ -73,8 +73,21 @@
         "type": "github"
       }
     },
+    "profiles": {
+      "flake": false,
+      "locked": {
+        "path": "./profiles",
+        "type": "path"
+      },
+      "original": {
+        "path": "./profiles",
+        "type": "path"
+      },
+      "parent": []
+    },
     "root": {
       "inputs": {
+        "profiles": "profiles",
         "rpi": "rpi"
       }
     },

@@ -79,5 +79,12 @@ grep -Fq 'connect 00:00:5E:00:53:01' "$CALLS"
 : > "$CALLS"
 PCM=/org/bluealsa/hci0/dev_00_00_5E_00_53_01/a2dpsrc/sink bash "$t/connect"
 ! grep -Eq 'bluetoothctl|mpc (play|stop)' "$CALLS" || exit 1
-if TAPOFON_HOSTNAME=invalid.example bash scripts/build-image; then exit 1; fi
+source scripts/device
+select_device
+[[ $device == tapofon && $output_dir == dist ]]
+select_device player-2 examples/devices.json
+[[ $device == player-2 && $output_dir == dist/player-2 && $profile_file == examples/devices.json ]]
+for invalid in invalid.example 1unit -bad bad- path/name "host name" "bad'quote" "$(printf '%064d' 0 | tr 0 a)"; do
+  if select_device "$invalid" 2>/dev/null; then exit 1; fi
+done
 echo 'OK - private setup, speaker loss and recovery, hostname validation'

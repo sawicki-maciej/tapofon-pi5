@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Sourced by the image builder and tests. The selected name is also the
+# hostname. Never interpolate unchecked input into a Nix expression or path.
+select_device() {
+  device=${1:-tapofon}
+  [[ $# -le 2 && $device =~ ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || {
+    echo 'Expected a lowercase device name of 1–63 letters, digits or hyphens, starting with a letter and ending with a letter or digit.' >&2
+    return 2
+  }
+  profile_file=${2:-}
+  output_dir=dist
+  # Read by the builder and the partition tests after sourcing this file.
+  # shellcheck disable=SC2034
+  if [[ $device != tapofon ]]; then output_dir="dist/$device"; fi
+}
+
+# Pass only the selected profiles file to Nix, never its parent directory.
+# A name by itself creates a one-device profile with default settings.
+device_nix() (
+  local command=$1 attribute=$2
+  shift 2
+  local flags=(--no-update-lock-file)
+  if [[ -n $profile_file || $device != tapofon ]]; then
+    local input
+    input=$(mktemp -d)
+    trap 'rm -r "$input"' EXIT
+    if [[ -n $profile_file ]]; then
+      cp -- "$profile_file" "$input/devices.json"
+    else
+      printf '{"%s":{}}\n' "$device" > "$input/devices.json"
+    fi
+    flags=(--override-input profiles "path:$input" --no-write-lock-file)
+  fi
+  nix --extra-experimental-features 'nix-command flakes' "$command" "${flags[@]}" \
+    ".#nixosConfigurations.$device.config$attribute" "$@"
+)

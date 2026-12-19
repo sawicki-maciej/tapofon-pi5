@@ -5,6 +5,6 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
-shellcheck -s bash scripts/* tests/*.sh
+shellcheck -x -s bash scripts/* tests/*.sh
 bash tests/scripts.sh
 TAPOFON_BIN="${CARGO_TARGET_DIR:-$PWD/target}/debug/tapofon" bash tests/playback.sh

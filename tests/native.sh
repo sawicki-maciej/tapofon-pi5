@@ -4,10 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $(uname -m) == aarch64 ]]
-flags=()
-if [[ -n ${TAPOFON_HOSTNAME:-} ]]; then flags+=(--impure); fi
-config=$(nix --extra-experimental-features 'nix-command flakes' eval \
-  --no-update-lock-file "${flags[@]}" --json .#nixosConfigurations.tapofon.config --apply '
+source scripts/device
+select_device "$@"
+config=$(device_nix eval "" --json --apply '
   c: {
     system = c.system.build.toplevel.outPath;
     player = c.systemd.services.tapofon.serviceConfig.ExecStart;

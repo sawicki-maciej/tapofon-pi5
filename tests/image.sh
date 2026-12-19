@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/../dist"
+cd "$(dirname "$0")/.."
+source scripts/device
+select_device "$@"
+cd "$output_dir"
 sha256sum -c tapofon-rpi5.img.zst.sha256
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT

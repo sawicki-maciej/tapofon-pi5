@@ -17,12 +17,13 @@ SPI, ISO 14443A cards, the separately powered speaker and a trusted LAN.
 
 On a computer open [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
 Select a successful run on `main` and download the artifact named
-`tapofon-rpi5-<commit>`. Sign in to GitHub to download artifacts. They expire
+`tapofon-rpi5-<device>-<commit>`. Sign in to GitHub to download artifacts. They expire
 after 14 days. Maintainers can run the workflow again, including with an optional
-hostname. The default is `tapofon`. The workflow input and logs are public.
+hostname and `card_removal_ms`. Defaults are `tapofon` and 1500 ms.
+The workflow input and logs are public.
 Use a neutral name and never enter a key, password or network identifier there.
 
-Unzip the artifact and run these in its directory. Install zstd first
+Unzip the artifact and run these beside the .zst file. Install zstd first
 (`brew install zstd` on macOS). Stop if any check fails.
 
 ```sh
@@ -31,12 +32,25 @@ zstd -t tapofon-rpi5.img.zst
 zstd -d tapofon-rpi5.img.zst
 ```
 
-For a local build use Linux ARM64 with Nix, Bash, GNU coreutils, zstd and
-tens of GB free. From this checkout run `bash scripts/build-image` or
-`TAPOFON_HOSTNAME=player-2 bash scripts/build-image` and use the files in
-`dist/`. The latter reads the build parameter with Nix's `--impure`.
-Use a native Linux VM on Apple Silicon. On x86 Linux use a configured ARM
-builder or emulation. [Build details and recovery](docs/maintenance.md).
+For local builds use Linux ARM64 with Nix 2.26 or newer, Bash, GNU coreutils,
+zstd and tens of GB free. On Apple Silicon use an ARM64 Linux VM. On x86 Linux
+use an ARM builder or emulation. Run `bash scripts/build-image` for the
+generic image in `dist/`. For a named player run `bash scripts/build-image player-2`.
+
+For multiple players, keep their build settings together. Copy
+[devices.json](examples/devices.json) outside this checkout, choose neutral
+device names and run one command per device. Each name becomes its hostname.
+Use only public settings. The file enters the Nix store.
+
+```sh
+bash scripts/build-image player-1 examples/devices.json
+bash scripts/build-image player-2 examples/devices.json
+```
+
+These examples write separate images to `dist/player-1/` and `dist/player-2/`.
+Substitute your file path to use your profiles. The second example uses
+`cardRemovalMs` of 2500 instead of the default 1500 ms. Provision SSH,
+network, speaker and card data separately. [Build details and updates](docs/maintenance.md).
 
 ## 2. Prepare first access
 
@@ -102,8 +116,15 @@ ls -l /dev/spidev0.0
 tapofon scan
 ```
 
-Look for `PN532 firmware`. Leave the reader empty for one second before each
-tap. Read all ten cards, then repeat in reverse. Store UIDs privately. Check
+Look for `PN532 firmware`. Leave the reader empty until `Ready for a card`.
+First leave a covered card still for two minutes on the bench, then repeat
+through the printed wall. Expect one UID per placement. `Read gap` reports
+missed reads and time until recovery. If `Ready for a card` appears with
+a card still in place, check alignment and distance. Increase `cardRemovalMs`
+if needed and repeat this test before using the player.
+
+Lift the card and wait for `Ready for a card` before presenting it again.
+Read all ten cards, then repeat in reverse. Store UIDs privately. Check
 they are stable and distinct before printing covers. Tapofon only reads tags.
 Two cards with the same UID select the same path. Exit with Ctrl+C.
 
@@ -177,9 +198,10 @@ systemctl start tapofon
 systemctl status tapofon
 ```
 
-Leave the field empty for one second, then tap a card. Keeping it on
-the reader does not restart playback. Removing it lets the music continue.
-Another card changes the selection. Re-tapping after removal starts over.
+With the defaults, leave the field empty for about two seconds before the
+first tap or a repeat. Short read gaps are ignored. Removal leaves the music
+playing. A different card switches immediately. Re-tapping the same card
+after confirmed removal starts over.
 An unknown card leaves the queue alone. Rebinding updates the next tap.
 Start the service again after using `scan`. Automatic startup requires a map.
 
@@ -192,6 +214,8 @@ controls.
 
 ## 7. Check before assembly
 
+- Play a track with a card left on the reader. Watch `mpc status` for
+  unexpected restarts, especially with the case closed.
 - Reboot with a card present. Expect silence until removal and a new tap.
   Confirm the album ends without repeating.
 - Switch the D12 off for half a minute. Check the PCM returns after powering
