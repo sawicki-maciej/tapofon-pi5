@@ -10,6 +10,9 @@ TAPOFON_HOSTNAME=bench-1 nix eval --impure --json .#nixosConfigurations.tapofon.
     mpd = c.services.mpd.settings;
     ssh = c.services.openssh.settings.PasswordAuthentication;
     groups = c.users.users.tapofon.extraGroups;
+    mpdGroups = c.users.users.mpd.extraGroups;
+    audioFlags = (builtins.head (builtins.filter
+      (pkg: (pkg.pname or "") == "bluez-alsa") c.systemd.services.tapofon.path)).configureFlags;
     audio = c.systemd.services.bluealsa.serviceConfig.ExecStart;
     player = c.systemd.services.tapofon.serviceConfig.User;
     panel = c.systemd.services.tapofon-paneld.serviceConfig.User;
@@ -26,6 +29,8 @@ assert c["mpd"]["bind_to_address"]=="127.0.0.1"
 assert c["mpd"]["state_file"]=="/run/mpd/state"
 assert c["ssh"] is False
 assert {"spi","audio","dialout"}.issubset(c["groups"])
+assert "audio" in c["mpdGroups"]
+assert "--enable-cli" in c["audioFlags"]
 assert "a2dp-source" in " ".join(c["audio"])
 assert c["player"]==c["panel"]=="tapofon"
 print("NixOS configuration checks passed")

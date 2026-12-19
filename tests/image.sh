@@ -4,8 +4,7 @@ cd "$(dirname "$0")/../dist"
 sha256sum -c tapofon-rpi5.img.zst.sha256
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
-# The MBR and first partition are enough to inspect boot firmware.
-# Continue reading the stream to verify decompression to EOF.
+# Inspect both partitions without mounting the image. Read to EOF to validate zstd.
 zstd -dc tapofon-rpi5.img.zst | python3 -c '
 import struct,sys,shutil,os
 src=sys.stdin.buffer
@@ -21,12 +20,14 @@ def transfer(n,out):
             raise ValueError("truncated image")
         out.write(data)
         n-=len(data)
-with open(os.devnull,"wb") as discard,open(sys.argv[1],"wb") as fat:
+with (open(os.devnull,"wb") as discard, open(sys.argv[1],"wb") as fat,
+      open(sys.argv[2],"wb") as system):
     transfer((start-1)*512,discard)
     transfer(length*512,fat)
-    transfer((root+size-start-length)*512,discard)
+    transfer((root-start-length)*512,discard)
+    transfer(size*512,system)
     shutil.copyfileobj(src,discard)
-' "$tmp/boot"
+' "$tmp/boot" "$tmp/system"
 mlabel -i "$tmp/boot" -s :: | grep -i FIRMWARE
 mtype -i "$tmp/boot" ::config.txt > "$tmp/config"
 grep -Fx 'dtoverlay=spi0-1cs' "$tmp/config"
@@ -34,6 +35,14 @@ grep -Fx 'dtparam=cs0_pin=5' "$tmp/config"
 for private in tapofon.pub tapofon.nmconnection; do
   if mdir -i "$tmp/boot" "::$private" >/dev/null 2>&1; then exit 1; fi
 done
-mdir -i "$tmp/boot" -/ :: > "$tmp/files"
-grep -Ei 'kernel[[:space:].]+img' "$tmp/files"
-grep -Ei 'initrd' "$tmp/files"
+prefix=$(sed -n 's/^os_prefix=//p' "$tmp/config")
+[[ $prefix == nixos/default/ ]]
+for file in kernel.img initrd bcm2712-rpi-5-b.dtb overlays/spi0-1cs.dtbo; do
+  mdir -i "$tmp/boot" "::$prefix$file"
+done
+mtype -i "$tmp/boot" "::${prefix}cmdline.txt" > "$tmp/cmdline"
+init=$(tr ' ' '\n' < "$tmp/cmdline" | sed -n 's/^init=//p')
+[[ $init =~ ^/nix/store/[a-z0-9]+-nixos-system-[a-zA-Z0-9.-]+/init$ ]]
+e2fsck -fn "$tmp/system"
+debugfs -R "stat $init" "$tmp/system" | grep '^Inode:'
+echo 'OK - the boot command points at an init on the root filesystem'

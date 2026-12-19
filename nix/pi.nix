@@ -13,6 +13,18 @@ let
     ${builtins.readFile ../scripts/mount-generator}
   '';
 in {
+  # The locked package builds the daemon and the ALSA plugin but omits
+  # the PCM discovery tool used by the player and the reconnect timer.
+  nixpkgs.overlays = [
+    (_: prev: {
+      bluez-alsa = prev.bluez-alsa.overrideAttrs (old: {
+        configureFlags = old.configureFlags ++ [ "--enable-cli" ];
+        postInstall = (old.postInstall or "") + ''
+          test -x "$out/bin/bluealsa-cli"
+        '';
+      });
+    })
+  ];
   system.stateVersion = "26.05";
   image.baseName = lib.mkForce "tapofon-rpi5";
   sdImage.compressImage = true;
@@ -63,7 +75,6 @@ in {
     extraGroups = [ "spi" "dialout" "audio" ];
   };
   users.groups.tapofon = {};
-  users.users.mpd.extraGroups = [ "audio" ];
   services.udev.extraRules = ''
     SUBSYSTEM=="spidev", KERNEL=="spidev0.0", MODE="0660", GROUP="spi"
   '';

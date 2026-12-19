@@ -88,8 +88,7 @@ with null output and opens a pseudo-terminal twice. A missing initial MPD
 database and a broken pipe at deliberate unplug are expected. Hosted Ubuntu
 uses sudo to create the network and mount namespaces, then setpriv to run
 the test as the unprivileged runner. Local tests use rootless bubblewrap.
-No household
-credentials or devices are used.
+No household credentials or devices are used.
 
 [The panel repository](https://github.com/sawicki-maciej/tapofon-paneld/blob/c2f88d16844c305452e4a8804b43b365a960e02f/PROTOCOL.md)
 owns protocol v1. The files under protocol/ are a verbatim test snapshot.
@@ -100,10 +99,23 @@ dependencies are cached.
 The [Pi flake](https://github.com/nvmd/nixos-raspberrypi) pins the kernel,
 firmware and nixpkgs. The SD workflow uses its signed Cachix cache. Only add
 its public key and substituter from the workflow locally if you trust that cache.
-The workflow builds on native ARM64 and checks the compressed stream, partition
-bounds, FAT label, SPI overlay, kernel and initrd. Record the artifact SHA,
-commit, board revision and actual test results in hardware reports. Never infer
-boot, sound or radio stability from an image build.
+The workflow builds on native ARM64. To repeat the additional image checks on
+an ARM64 builder, keep the same hostname environment and Nix store as the build.
+Install mtools, e2fsprogs, jq and the integration test dependencies. Allow at
+least 6 GB free in the temporary directory.
+
+```sh
+bash tests/image.sh
+bash tests/native.sh
+```
+
+The first test checks the compressed stream, partition boundaries, FAT label,
+Pi 5 device tree, SPI overlay, kernel, initrd, ext4 consistency and the init
+path in the kernel command line. The second runs the Nix-built player and
+MPD, including the service's setup and volume scripts in an isolated sandbox.
+It substitutes null audio for the physical output and uses a simulated
+speaker. Record the artifact SHA, commit, board revision and actual test
+results in hardware reports. Boot, sound and radio stability require a Pi.
 
 Dependencies are fetched via Cargo.lock and flake.lock. Rust serialport uses
 MPL-2.0. See `cargo metadata --locked --format-version 1` for component sources

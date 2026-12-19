@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=${TAPOFON_BIN:-$PWD/target/debug/tapofon}
 [[ -x $bin ]] || { echo 'First run cargo build --locked'; exit 1; }
-mpd=$(command -v mpd)
+mpd=${TAPOFON_MPD:-$(command -v mpd)}
 net=(--unshare-net)
 launcher=(bwrap)
 # Ubuntu hosted runners restrict unprivileged user namespace creation. Let the
@@ -17,7 +17,7 @@ fi
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 cp tests/panel.py "$t/panel.py"
-mkdir -p "$t"/{local,bin,serial,music/nas/empty} "$t/music/nas/Łódź"
+mkdir -p "$t"/{local,bin,serial,music/nas/empty,mpd/playlists,run} "$t/music/nas/Łódź"
 ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=440:duration=25' "$t/music/nas/Łódź/01.flac"
 cp "$t/music/nas/Łódź/01.flac" "$t/music/nas/Łódź/02.flac"
 echo '00:00:5E:00:53:01' > "$t/local/speaker"
@@ -42,6 +42,17 @@ audio_output {
 EOF
 cat > "$t/test" <<'EOF'
 set -eu
+if [[ -n $TAPOFON_PRE ]]; then
+  # Exercise the generated service scripts using a synthetic speaker and
+  # a stale queue. Replace only the physical ALSA output in the runtime copy.
+  touch /run/mpd/state
+  "$TAPOFON_PRE"
+  [[ ! -e /run/mpd/state ]]
+  grep -F 'bluealsa:DEV=00:00:5E:00:53:01,PROFILE=a2dp' /run/mpd/mpd.conf
+  sed -E '/device[[:space:]]+"bluealsa:/d; s/type[[:space:]]+"alsa"/type "null"/' \
+    /run/mpd/mpd.conf > /tmp/test.conf
+  grep -F 'type "null"' /tmp/test.conf
+fi
 mpd --no-daemon /tmp/test.conf > /tmp/log 2>&1 &
 pid=$!
 trap 'kill "$pid" || true; cat /tmp/log' EXIT
@@ -66,7 +77,13 @@ for n in {1..50}; do
   if [[ $(query listall) == *02.flac* ]]; then break; fi
   sleep .1
 done
-query 'setvol 25'
+if [[ -n $TAPOFON_POST ]]; then
+  "$TAPOFON_POST"
+else
+  query 'setvol 25'
+fi
+[[ $(query status) == *'state: stop'* ]]
+[[ $(query status) == *'volume: 25'* ]]
 tapofon play 'nas/Łódź/02.flac'
 [[ $(query status) == *'state: play'* ]]
 [[ $(query playlist) == '0:file: nas/Łódź/02.flac' ]]
@@ -92,7 +109,9 @@ opts=()
   --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 \
   "${opts[@]}" --proc /proc --dev /dev --bind "$t/serial" /dev/serial --bind "$t" /tmp \
   --perms 0755 --dir /srv --perms 0755 --dir /var --perms 0755 --dir /var/lib \
+  --perms 0755 --dir /run --bind "$t/run" /run/mpd --bind "$t/mpd" /var/lib/mpd \
   --bind "$t/local" /var/lib/tapofon-local --ro-bind "$t/music" /srv/tapofon \
   --ro-bind "$bin" /tmp/bin/tapofon --ro-bind "$mpd" /tmp/bin/mpd \
+  --setenv TAPOFON_PRE "${TAPOFON_PRE:-}" --setenv TAPOFON_POST "${TAPOFON_POST:-}" \
   --setenv PATH /tmp/bin:/usr/bin:/bin --setenv HOME /tmp --chdir /tmp \
   "${inner[@]}"
