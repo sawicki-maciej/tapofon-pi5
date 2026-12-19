@@ -1,6 +1,6 @@
 # Tapofon · Raspberry Pi 5
 
-[Polski](README.pl.md) · [Panel](https://github.com/sawicki-maciej/tapofon-paneld) · [Case and card stands](https://github.com/sawicki-maciej/tapofon-case) · [Tests and maintenance](docs/maintenance.md)
+[Polski](README.pl.md) · [Panel](https://github.com/sawicki-maciej/tapofon-panel) · [Case and card stands](https://github.com/sawicki-maciej/tapofon-case) · [Tests and maintenance](docs/maintenance.md)
 
 Place an NFC card on the player to start a track or album. The PN532 reads
 its UID over SPI. A Rust service selects files from a read-only TrueNAS SMB
@@ -183,7 +183,7 @@ Another card changes the selection. Re-tapping after removal starts over.
 An unknown card leaves the queue alone. Rebinding updates the next tap.
 Start the service again after using `scan`. Automatic startup requires a map.
 
-Now follow the [CrowPanel backup and installation guide](https://github.com/sawicki-maciej/tapofon-paneld).
+Now follow the [CrowPanel backup and installation guide](https://github.com/sawicki-maciej/tapofon-panel).
 Use `tapofon-setup panel` with its stable USB link. The separate
 `tapofon-paneld` service controls MPD. The knob moves by two points between
 0 and 65%, clicks pause or resume and stopped playback stays stopped.

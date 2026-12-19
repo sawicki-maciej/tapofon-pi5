@@ -1,7 +1,7 @@
 # Working on Tapofon
 
 Tapofon plays albums selected with NFC cards. The three repositories under
-`sawicki-maciej` are `tapofon-pi5` (NixOS and Rust), `tapofon-paneld`
+`sawicki-maciej` are `tapofon-pi5` (NixOS and Rust), `tapofon-panel`
 (knob firmware and USB protocol), and `tapofon-case` (enclosure and stands).
 
 - Use English for code, comments, commits and documentation. Update the linked

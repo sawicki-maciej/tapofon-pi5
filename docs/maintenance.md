@@ -8,6 +8,20 @@ Turn the knob to adjust volume and press once to pause or continue. After a
 network or speaker failure, restore connectivity and tap again. The Pi cannot
 switch the D12 from AUX or turn on the speaker.
 
+## Player controls
+
+The Pi owns volume and pause behaviour. At MPD startup the service sets 25%.
+For each serial read the Pi sums detents, clamps the net count to ten in
+either direction and applies two percentage points per step. The knob range
+is 0–65%. The player also caps the current MPD volume before starting a new
+selection. Direct MPD clients and the speaker have independent controls.
+An odd number of clicks toggles play and pause. Stopped playback stays silent.
+
+Tune `CAP`, `STEP_PERCENT` and `MAX_BATCH` in [music.rs](../src/music.rs)
+and the startup value in [pi.nix](../nix/pi.nix). Keep the tests and both
+READMEs in sync. The firmware only sends raw inputs and displays the actual
+MPD percentage.
+
 ## Private diagnostics
 
 Run `tapofon-check` locally. Its output includes device and network details.
@@ -90,7 +104,7 @@ uses sudo to create the network and mount namespaces, then setpriv to run
 the test as the unprivileged runner. Local tests use rootless bubblewrap.
 No household credentials or devices are used.
 
-[The panel repository](https://github.com/sawicki-maciej/tapofon-paneld/blob/c2f88d16844c305452e4a8804b43b365a960e02f/PROTOCOL.md)
+[The panel repository](https://github.com/sawicki-maciej/tapofon-panel/blob/d22d3aea625a235293aee69ba286fbc03b6f3f90/PROTOCOL.md)
 owns protocol v1. The files under protocol/ are a verbatim test snapshot.
 Update PANEL_COMMIT, that link and the fixtures together after an upstream change.
 The networked comparison is separate so Rust and Nix tests work offline after

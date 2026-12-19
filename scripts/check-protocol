@@ -5,6 +5,6 @@ pin=$(<PANEL_COMMIT)
 [[ $pin =~ ^[0-9a-f]{40}$ ]]
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
-curl -fsSL --retry 3 "https://codeload.github.com/sawicki-maciej/tapofon-paneld/tar.gz/$pin" |
-  tar xz -C "$tmp" "tapofon-paneld-$pin/protocol"
-diff -ru "$tmp/tapofon-paneld-$pin/protocol" protocol
+curl -fsSL --retry 3 "https://codeload.github.com/sawicki-maciej/tapofon-panel/tar.gz/$pin" |
+  tar xz -C "$tmp" "tapofon-panel-$pin/protocol"
+diff -ru "$tmp/tapofon-panel-$pin/protocol" protocol

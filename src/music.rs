@@ -6,7 +6,10 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+// Player policy. The USB wire format only carries individual raw detents.
 pub const CAP: u8 = 65;
+const STEP_PERCENT: i16 = 2;
+const MAX_BATCH: i16 = 10;
 pub const BASE: &str = "/var/lib/tapofon-local";
 const ADDRESS: &str = "127.0.0.1:6600";
 pub fn valid(path: &str) -> bool {
@@ -176,7 +179,7 @@ pub fn display_text(s: &str) -> String {
         .collect()
 }
 pub fn delta(vol: u8, step: i16) -> u8 {
-    (vol as i16 + step.clamp(-10, 10) * 2).clamp(0, CAP as i16) as u8
+    (vol as i16 + step.clamp(-MAX_BATCH, MAX_BATCH) * STEP_PERCENT).clamp(0, CAP as i16) as u8
 }
 pub async fn panel_command(step: i16, click: bool) -> Result<String> {
     timeout(Duration::from_secs(2), async {
@@ -264,6 +267,8 @@ mod tests {
         assert_eq!(delta(0, -1), 0);
         assert_eq!(delta(64, 1), 65);
         assert_eq!(delta(28, -2), 24);
+        assert_eq!(delta(25, i16::MAX), 45);
+        assert_eq!(delta(25, i16::MIN), 5);
         assert_eq!(display_text("Łódź – Zażółć"), "Lodz - Zazolc");
     }
 }

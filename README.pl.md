@@ -1,6 +1,6 @@
 # Tapofon · Raspberry Pi 5
 
-[English](README.md) · [Panel](https://github.com/sawicki-maciej/tapofon-paneld/blob/main/README.pl.md) · [Obudowa i stojaki](https://github.com/sawicki-maciej/tapofon-case/blob/main/README.pl.md) · [Serwis i testy](docs/maintenance.md)
+[English](README.md) · [Panel](https://github.com/sawicki-maciej/tapofon-panel/blob/main/README.pl.md) · [Obudowa i stojaki](https://github.com/sawicki-maciej/tapofon-case/blob/main/README.pl.md) · [Serwis i testy](docs/maintenance.md)
 
 Połóż kartę NFC, żeby włączyć album albo utwór. PN532 odczytuje UID przez SPI.
 Program w Ruście wybiera pliki na udziale SMB z TrueNAS. MPD wysyła dźwięk
@@ -182,7 +182,7 @@ tej samej po zdjęciu zaczyna od początku. Nieznana karta zachowuje kolejkę.
 Po zmianie przypisania wystarczy nowe przyłożenie. Po każdym `scan` ponownie
 uruchom usługę. Automatyczny start wymaga pliku przypisań.
 
-Teraz wykonaj [kopię i instalację CrowPanelu](https://github.com/sawicki-maciej/tapofon-paneld/blob/main/README.pl.md).
+Teraz wykonaj [kopię i instalację CrowPanelu](https://github.com/sawicki-maciej/tapofon-panel/blob/main/README.pl.md).
 Użyj `tapofon-setup panel` ze stabilną ścieżką USB. Osobna usługa
 `tapofon-paneld` steruje MPD. Obrót zmienia poziom o 2 punkty w zakresie 0–65%.
 Klik pauzuje lub wznawia. Przy zatrzymanej kolejce klik nie włącza muzyki.
