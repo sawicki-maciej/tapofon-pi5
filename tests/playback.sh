@@ -104,7 +104,9 @@ query 'stop'
 echo 'OK - MPD, file, sorted album, missing speaker, empty library and bad paths'
 EOF
 opts=()
-[[ ! -d /nix/store ]] || opts+=(--ro-bind /nix/store /nix/store)
+# An implicit parent is 0700 in bubblewrap. The unprivileged test process
+# needs to traverse /nix to run its interpreter and shared libraries.
+[[ ! -d /nix/store ]] || opts+=(--perms 0755 --dir /nix --ro-bind /nix/store /nix/store)
 "${launcher[@]}" "${net[@]}" --die-with-parent --ro-bind /usr /usr --ro-bind /etc /etc \
   --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 \
   "${opts[@]}" --proc /proc --dev /dev --bind "$t/serial" /dev/serial --bind "$t" /tmp \
