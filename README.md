@@ -1,0 +1,206 @@
+# Tapofon · Raspberry Pi 5
+
+[Polski](README.pl.md) · [Panel](https://github.com/sawicki-maciej/tapofon-paneld) · [Case and card stands](https://github.com/sawicki-maciej/tapofon-case) · [Tests and maintenance](docs/maintenance.md)
+
+Place an NFC card on the player to start a track or album. The PN532 reads
+its UID over SPI. A Rust service selects files from a read-only TrueNAS SMB
+share. MPD plays through BlueALSA to an Edifier D12 over Bluetooth A2DP.
+An optional USB CrowPanel controls volume and pause.
+
+**First hardware trial pending.** Start on the bench with Ethernet, a small
+music folder, a low speaker volume and the case open. Keep the panel disconnected
+until you can hear one song selected by a card. You need a Pi 5 with cooling,
+its power supply, a microSD card (64 GB used for planning), a PN532 with 3.3 V
+SPI, ISO 14443A cards, the separately powered speaker and a trusted LAN.
+
+## 1. Get an SD image
+
+On a computer open [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
+Select a successful run on `main` and download the artifact named
+`tapofon-rpi5-<commit>`. Sign in to GitHub to download artifacts. They expire
+after 14 days. Maintainers can run the workflow again, including with an optional
+hostname. The default is `tapofon`. The workflow input and logs are public.
+Use a neutral name and never enter a key, password or network identifier there.
+
+Unzip the artifact and run these in its directory. Install zstd first
+(`brew install zstd` on macOS). Stop if any check fails.
+
+```sh
+shasum -a 256 -c tapofon-rpi5.img.zst.sha256  # or sha256sum -c
+zstd -t tapofon-rpi5.img.zst
+zstd -d tapofon-rpi5.img.zst
+```
+
+For a local build use Linux ARM64 with Nix, Bash, GNU coreutils, zstd and
+tens of GB free. From this checkout run `bash scripts/build-image` or
+`TAPOFON_HOSTNAME=player-2 bash scripts/build-image` and use the files in
+`dist/`. The latter reads the build parameter with Nix's `--impure`.
+Use a native Linux VM on Apple Silicon. On x86 Linux use a configured ARM
+builder or emulation. [Build details and recovery](docs/maintenance.md).
+
+## 2. Prepare first access
+
+1. In Raspberry Pi Imager select **Use custom** and the decompressed
+   `tapofon-rpi5.img`. Double-check the target card. **Writing destroys its
+   previous contents.** Skip Raspberry Pi OS customisation, wait for verification,
+   eject and reinsert the microSD.
+2. Copy one **public** SSH key to the root of the FAT volume labelled
+   `FIRMWARE` as `tapofon.pub`. Only key-based administration is enabled.
+   Keep the private key on the computer. Existing nonempty authorized keys
+   on the Pi are preserved. For macOS with an existing Ed25519 key use the
+   following command. On Linux substitute your mounted FAT path.
+
+```sh
+cp ~/.ssh/id_ed25519.pub /Volumes/FIRMWARE/tapofon.pub
+```
+
+If needed, generate a separate key with `ssh-keygen -t ed25519 -f ~/.ssh/tapofon`,
+copy its **.pub** file instead and add `-i ~/.ssh/tapofon` to SSH commands.
+
+3. Connect Ethernet for setup. For Wi-Fi only, copy [this example](examples/tapofon.nmconnection.example)
+   to FAT as `tapofon.nmconnection`. Fill in SSID and WPA2 passphrase **on
+   the card only**. Save plain UTF-8 without an extra extension. The seed service
+   installs the profile with mode 0600 and deletes the FAT copy. FAT is readable
+   before boot and deletion does not securely erase it.
+4. Eject the card, insert it into the unpowered Pi and wire the reader.
+
+## 3. Wire and test the PN532
+
+Disconnect power before moving wires or switches. Verify the module voltage
+and SPI switch legend. For an [Elechouse V3](https://www.elechouse.com/elechouse/images/product/PN532_module_V3/PN532_%20Manual_V3.pdf)
+layout the SPI setting is 1 OFF, 2 ON. Confirm against your exact board.
+Keep all [Pi GPIO](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
+signals at 3.3 V. IRQ and RST are unused.
+
+| PN532 | Physical Pi pin | Signal |
+| --- | ---: | --- |
+| VCC | 1 | 3.3 V |
+| GND | 6 | Ground |
+| MOSI | 19 | GPIO10 |
+| MISO | 21 | GPIO9 |
+| SCK | 23 | GPIO11 |
+| SS / SSEL | **29** | **GPIO5** |
+
+The `spi0-1cs` overlay moves CS0 to GPIO5. Leave physical pin 24 unused.
+The [driver](src/nfc.rs) uses mode 0, 500 kHz and software bit reversal for
+the [PN532 LSB-first protocol](https://www.nxp.com/docs/en/user-guide/141520.pdf).
+
+Power on, wait a few minutes, then connect from your computer. Replace the
+hostname if customised. If mDNS fails, find the DHCP lease on your router.
+
+```sh
+ssh root@tapofon.local
+```
+
+Run the rest **on the Pi as root**. To move from Ethernet to Wi-Fi use
+`nmcli device wifi list`, then `nmcli --ask device wifi connect "YOUR_SSID"`.
+Reconnect over Wi-Fi before removing the cable permanently.
+
+```sh
+systemctl stop tapofon
+ls -l /dev/spidev0.0
+tapofon scan
+```
+
+Look for `PN532 firmware`. Leave the reader empty for one second before each
+tap. Read all ten cards, then repeat in reverse. Store UIDs privately. Check
+they are stable and distinct before printing covers. Tapofon only reads tags.
+Two cards with the same UID select the same path. Exit with Ctrl+C.
+
+## 4. Pair the D12
+
+Put the speaker in Bluetooth pairing mode. Disconnect phones that might grab
+the connection. Check `systemctl is-active bluetooth bluealsa`, then start
+`bluetoothctl`. At its prompt run the following.
+
+```text
+power on
+agent on
+default-agent
+scan on
+```
+
+Wait until the D12 appears. Substitute its actual MAC in **every** command
+below. The example is reserved for documentation. Skip pairing if already paired.
+
+```text
+scan off
+pair 00:00:5E:00:53:01
+trust 00:00:5E:00:53:01
+connect 00:00:5E:00:53:01
+info 00:00:5E:00:53:01
+quit
+```
+
+Run `bluealsa-cli list-pcms`. Require the path for that address ending in
+`/dev_00_00_5E_00_53_01/a2dpsrc/sink` with your own digits. Resolve missing
+PCM before proceeding. Pairing alone does not establish an audio path.
+
+## 5. Play the first file
+
+On [TrueNAS](https://www.truenas.com/docs/scale/shares/smb/addmanagesmbshares/)
+create a small SMB 3.1.1 share with a dedicated account allowed to traverse
+directories and read files only. Use a simple share name without spaces.
+Subdirectories may contain spaces and Unicode. Number album files `01`, `02`, …
+for path ordering.
+
+```sh
+tapofon-setup
+tapofon-check
+```
+
+Enter the paired MAC, share such as `//nas.example/Music`, account and password
+interactively. The credentials stay on the Pi. Confirm `cifs` on
+`/srv/tapofon/nas` and readable files. The card and panel services can still be
+inactive. **Only update the MPD index with the share mounted and reachable.**
+
+```sh
+mpc update --wait nas
+mpc listall nas | head -20
+mpc volume 25
+tapofon play 'nas/Album/01.flac'
+mpc status
+```
+
+Use a real relative path from the listing. Confirm **audible music**. Try
+`mpc pause`, `mpc play`, `mpc stop` and `tapofon play 'nas/Album'`.
+A directory selects all indexed tracks below it, sorted by path.
+
+## 6. Bind the cards and add the panel
+
+Replace these synthetic UIDs and paths with your readings and indexed music.
+
+```sh
+tapofon bind 00112233 'nas/Album'
+tapofon bind 11223344 'nas/Other/01.flac'
+systemctl start tapofon
+systemctl status tapofon
+```
+
+Leave the field empty for one second, then tap a card. Keeping it on
+the reader does not restart playback. Removing it lets the music continue.
+Another card changes the selection. Re-tapping after removal starts over.
+An unknown card leaves the queue alone. Rebinding updates the next tap.
+Start the service again after using `scan`. Automatic startup requires a map.
+
+Now follow the [CrowPanel backup and installation guide](https://github.com/sawicki-maciej/tapofon-paneld).
+Use `tapofon-setup panel` with its stable USB link. The separate
+`tapofon-paneld` service controls MPD. The knob moves by two points between
+0 and 65%, clicks pause or resume and stopped playback stays stopped.
+The limit applies to the knob. The D12 and direct MPD clients have their own
+controls.
+
+## 7. Check before assembly
+
+- Reboot with a card present. Expect silence until removal and a new tap.
+  Confirm the album ends without repeating.
+- Switch the D12 off for half a minute. Check the PCM returns after powering
+  it back on. Connection attempts run roughly every 15 seconds. Select again.
+- Interrupt NAS access and restore it. Check the mount and retry with a tap.
+  Test panel disconnect and reconnect during music.
+- Repeat after two hours idle, the next day and through the printed wall.
+  Check cooling and throttling with the enclosure closed. Shut down using
+  `systemctl poweroff` before disconnecting power.
+
+See [diagnostics, development, backups and rollback](docs/maintenance.md).
+[MIT licence](LICENSE). Dependencies retain their original licences.

@@ -1,0 +1,11 @@
+{}
+{"state":"playing","volume":50,"title":"A"}
+{"state":"play","volume":-1,"title":"A"}
+{"state":"pause","volume":101,"title":"B"}
+{"state":"stop","volume":1.5,"title":"C"}
+{"state":"stop","volume":true,"title":""}
+{"state":"stop","volume":1,"title":1}
+{"state":"stop","volume":1}
+{"state":"play","volume":5,"title":"a\u0000b"}
+{"state":"play","volume":5,"title":"Łódź"}
+{"state":"play","volume":5,"title":"12345678901234567890123456789012345678901234567890123456789012345678901"}

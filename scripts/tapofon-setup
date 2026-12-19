@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export MPD_HOST=127.0.0.1
+[[ $EUID == 0 ]] || { echo 'Run as root' >&2; exit 1; }
+d=/var/lib/tapofon-local
+umask 077
+install -d -m 755 "$d"
+stage=$(mktemp -d "$d/.setup.XXXXXX")
+trap 'rm -r "$stage"' EXIT
+
+if [[ ${1:-} == panel ]]; then
+  port=${2:-}
+  [[ $port =~ ^/dev/serial/by-(id|path)/[a-zA-Z0-9_.:+-]+$ && -c $port ]] || {
+    echo 'Select an existing /dev/serial/by-id/ or /dev/serial/by-path/ device.' >&2
+    exit 1
+  }
+  printf '%s\n' "$port" > "$stage/panel"
+  chmod 644 "$stage/panel"
+  mv "$stage/panel" "$d/panel"
+  systemctl restart tapofon-paneld
+  exit 0
+fi
+[[ $# == 0 ]] || { echo 'Usage: tapofon-setup [panel /dev/serial/...]' >&2; exit 2; }
+read -r -p "MAC of the paired D12 (00:00:5E:00:53:01) " mac
+mac=${mac^^}
+[[ $mac =~ ^([A-F0-9]{2}:){5}[A-F0-9]{2}$ && $mac != 00:00:00:00:00:00 ]] || {
+  echo 'Invalid MAC address' >&2; exit 1
+}
+read -r -p "TrueNAS share (//nas.example/Music) " share
+[[ $share =~ ^//[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || {
+  echo 'Use //server/share without spaces or subdirectories.' >&2; exit 1
+}
+read -r -p "SMB user " user
+IFS= read -r -s -p "SMB password " pw
+echo
+[[ -n $user && -n $pw && $user != *$'\r'* && $pw != *$'\r'* ]] || exit 1
+printf 'username=%s\npassword=%s\n' "$user" "$pw" > "$stage/smb"
+unset pw
+printf '%s\n' "$share" > "$stage/share"
+printf '%s\n' "$mac" > "$stage/speaker"
+chmod 644 "$stage/speaker"
+systemctl stop tapofon.service tapofon-connect.timer tapofon-connect.service mpd.service
+if systemctl is-active --quiet srv-tapofon-nas.automount; then
+  systemctl stop srv-tapofon-nas.mount srv-tapofon-nas.automount
+fi
+for file in smb share speaker; do mv "$stage/$file" "$d/$file"; done
+systemctl daemon-reload
+systemctl start srv-tapofon-nas.automount
+systemctl start mpd.service tapofon-connect.timer
+systemctl start tapofon-connect.service || echo 'Check D12. The timer will retry.'
+if [[ -s $d/cards.json ]]; then systemctl start tapofon; fi
+echo 'Run tapofon-check. After verifying the mount, run mpc update --wait nas.'

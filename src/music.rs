@@ -1,0 +1,269 @@
+use anyhow::{bail, ensure, Context, Result};
+use mpd_client::{commands as cmd, responses::PlayState, Client};
+use std::{path::Path, process::Command, time::Duration};
+use tokio::{
+    net::TcpStream,
+    time::{sleep, timeout},
+};
+
+pub const CAP: u8 = 65;
+pub const BASE: &str = "/var/lib/tapofon-local";
+const ADDRESS: &str = "127.0.0.1:6600";
+pub fn valid(path: &str) -> bool {
+    path.starts_with("nas/")
+        && !path.chars().any(char::is_control)
+        && !path.contains("://")
+        && path.split('/').all(|s| !matches!(s, "" | "." | ".."))
+}
+
+pub fn pcm_match(list: &str, mac: &str) -> bool {
+    let suffix = format!("/dev_{}/a2dpsrc/sink", mac.replace(':', "_")).to_ascii_lowercase();
+    list.lines()
+        .any(|s| s.trim().to_ascii_lowercase().ends_with(&suffix))
+}
+fn ready() -> Result<()> {
+    let mac =
+        std::fs::read_to_string(format!("{BASE}/speaker")).context("Run tapofon-setup first")?;
+    let out = Command::new("timeout")
+        .args(["4", "bluealsa-cli", "list-pcms"])
+        .output()?;
+    ensure!(
+        out.status.success() && pcm_match(&String::from_utf8_lossy(&out.stdout), mac.trim()),
+        "D12 A2DP unavailable. Check bluealsa-cli list-pcms and tap again"
+    );
+    Ok(())
+}
+async fn client() -> Result<Client> {
+    let (c, _) = Client::connect(
+        TcpStream::connect(ADDRESS)
+            .await
+            .context("MPD on localhost:6600")?,
+    )
+    .await?;
+    Ok(c)
+}
+pub async fn play(path: &str, fresh: impl Fn() -> bool) -> Result<()> {
+    ensure!(
+        valid(path),
+        "Use a path from mpc listall, e.g. nas/Album/01.flac"
+    );
+    // Keep mount and BlueALSA probes off the Tokio event loop.
+    let full = Path::new("/srv/tapofon").join(path);
+    let dir = tokio::task::spawn_blocking(move || -> Result<bool> {
+        ready()?;
+        let probe = Command::new("timeout")
+            .args(["-k", "1", "12", "stat", "-Lc", "%F"])
+            .arg(&full)
+            .env("LC_ALL", "C")
+            .output()?;
+        ensure!(probe.status.success(), "NAS or path unavailable");
+        Ok(probe.stdout.starts_with(b"directory"))
+    })
+    .await??;
+    ensure!(fresh(), "Selection expired");
+    let result = timeout(Duration::from_secs(12), async {
+        let c = client().await?;
+        let files = if dir {
+            let prefix = format!("{path}/");
+            let mut songs = c
+                .command(cmd::ListAllIn::directory(path))
+                .await?
+                .into_iter()
+                .map(|s| s.url)
+                .collect::<Vec<_>>();
+            ensure!(
+                !songs.is_empty() && songs.iter().all(|s| valid(s) && s.starts_with(&prefix)),
+                "Empty or invalid album index. Run mpc update --wait nas"
+            );
+            songs.sort();
+            songs
+        } else {
+            vec![path.to_owned()]
+        };
+        select(&c, &files, &fresh).await?;
+        println!("MPD started playback ({} tracks)", files.len());
+        Ok::<(), anyhow::Error>(())
+    })
+    .await;
+    if result.is_err() {
+        // A timed-out add can leave staged entries. Never retry old selections.
+        let _ = stop().await;
+    }
+    result.context("MPD response timed out")?
+}
+
+async fn select(c: &Client, files: &[String], fresh: &impl Fn() -> bool) -> Result<()> {
+    ensure!(!files.is_empty(), "Empty selection");
+    let old = c.command(cmd::Queue).await?;
+    let mut ids = Vec::new();
+    let result = async {
+        for song in files {
+            ensure!(fresh(), "Superseded selection");
+            ids.push(
+                c.command(cmd::Add::uri(song))
+                    .await
+                    .context("Check the MPD index and file name")?,
+            );
+        }
+        let s = c.command(cmd::Status).await?;
+        c.command(cmd::SetVolume(s.volume.min(CAP))).await?;
+        c.command(cmd::SetRandom(false)).await?;
+        c.command(cmd::SetRepeat(false)).await?;
+        c.command(cmd::SetSingle(cmd::SingleMode::Disabled)).await?;
+        c.command(cmd::SetConsume(false)).await?;
+        tokio::task::spawn_blocking(ready).await??;
+        ensure!(fresh(), "Superseded selection");
+        let first = *ids.first().context("Missing first track")?;
+        c.command(cmd::Play::song(first)).await?;
+        Ok::<(), anyhow::Error>(())
+    }
+    .await;
+    if let Err(e) = result {
+        for id in ids {
+            let _ = c.command(cmd::Delete::id(id)).await;
+        }
+        return Err(e);
+    }
+    for song in old {
+        c.command(cmd::Delete::id(song.id)).await?;
+    }
+    sleep(Duration::from_millis(650)).await;
+    let s = c.command(cmd::Status).await?;
+    if let Some(msg) = s.error {
+        bail!("MPD: {msg}")
+    }
+    ensure!(
+        s.state == PlayState::Playing,
+        "MPD did not begin playback. Check mpc status"
+    );
+    Ok(())
+}
+
+pub async fn stop() -> Result<()> {
+    timeout(Duration::from_secs(3), async {
+        let c = client().await?;
+        c.command(cmd::Stop).await?;
+        c.command(cmd::ClearQueue).await?;
+        Ok::<(), anyhow::Error>(())
+    })
+    .await?
+}
+
+pub fn display_text(s: &str) -> String {
+    s.chars()
+        .take(70)
+        .map(|c| match c {
+            'ą' => 'a',
+            'ć' => 'c',
+            'ę' => 'e',
+            'ł' => 'l',
+            'ń' => 'n',
+            'ó' => 'o',
+            'ś' => 's',
+            'ż' | 'ź' => 'z',
+            'Ą' => 'A',
+            'Ć' => 'C',
+            'Ę' => 'E',
+            'Ł' => 'L',
+            'Ń' => 'N',
+            'Ó' => 'O',
+            'Ś' => 'S',
+            'Ż' | 'Ź' => 'Z',
+            '–' | '—' => '-',
+            c if c.is_ascii_graphic() => c,
+            _ => ' ',
+        })
+        .collect()
+}
+pub fn delta(vol: u8, step: i16) -> u8 {
+    (vol as i16 + step.clamp(-10, 10) * 2).clamp(0, CAP as i16) as u8
+}
+pub async fn panel_command(step: i16, click: bool) -> Result<String> {
+    timeout(Duration::from_secs(2), async {
+        let c = client().await?;
+        let mut s = c.command(cmd::Status).await?;
+        if step != 0 {
+            c.command(cmd::SetVolume(delta(s.volume, step))).await?;
+        }
+        if click && s.state != PlayState::Stopped {
+            c.command(cmd::SetPause(s.state == PlayState::Playing))
+                .await?;
+        }
+        if click || step != 0 {
+            s = c.command(cmd::Status).await?;
+        }
+        let state = match s.state {
+            PlayState::Playing => "play",
+            PlayState::Paused => "pause",
+            _ => "stop",
+        };
+        let title = if let Some(row) = c.command(cmd::CurrentSong).await? {
+            let song = &row.song;
+            display_text(
+                song.title()
+                    .unwrap_or_else(|| song.url.rsplit('/').next().unwrap_or_default()),
+            )
+        } else {
+            String::new()
+        };
+        Ok::<_, anyhow::Error>(snapshot(state, s.volume, &title))
+    })
+    .await?
+}
+
+fn snapshot(state: &str, volume: u8, title: &str) -> String {
+    serde_json::json!({"state":state,"volume":volume,"title":title}).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wire_snapshots_match_panel_commit() {
+        for line in include_str!("../protocol/status.valid.jsonl").lines() {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            let text = v["title"].as_str().unwrap();
+            let state = v["state"].as_str().unwrap();
+            let volume = v["volume"].as_u64().unwrap() as u8;
+            let data = snapshot(state, volume, &display_text(text));
+            assert!(data.len() <= 383);
+            let actual: serde_json::Value = serde_json::from_str(&data).unwrap();
+            for key in ["state", "title", "volume"] {
+                assert_eq!(actual[key], v[key]);
+            }
+        }
+        assert_eq!(display_text(&"x".repeat(200)).len(), 70);
+    }
+    #[test]
+    fn paths() {
+        assert!(valid("nas/Żółć/01 - Koncert.flac"));
+        for bad in [
+            "nas/",
+            "/nas/a",
+            "nas//x",
+            "nas/../x",
+            "nas/a\nb",
+            "http://x",
+            "nas/http://x",
+        ] {
+            assert!(!valid(bad));
+        }
+    }
+    #[test]
+    fn matching() {
+        let path = "/org/bluealsa/hci0/dev_00_00_5E_00_53_01/a2dpsrc/sink";
+        assert!(pcm_match(path, "00:00:5E:00:53:01"));
+        assert!(!pcm_match(path, "00:00:5E:00:53:02"));
+        assert!(!pcm_match(
+            &path.replace("a2dpsrc", "a2dpsnk"),
+            "00:00:5E:00:53:01"
+        ));
+    }
+    #[test]
+    fn clamp() {
+        assert_eq!(delta(0, -1), 0);
+        assert_eq!(delta(64, 1), 65);
+        assert_eq!(delta(28, -2), 24);
+        assert_eq!(display_text("Łódź – Zażółć"), "Lodz - Zazolc");
+    }
+}

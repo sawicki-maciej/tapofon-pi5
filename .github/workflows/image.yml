@@ -1,0 +1,46 @@
+name: Tapofon SD
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: Optional public hostname (letters, digits and hyphens)
+        required: false
+        type: string
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://nixos-raspberrypi.cachix.org
+            extra-trusted-public-keys = nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=
+      - name: Build native ARM64 image
+        env:
+          TAPOFON_HOSTNAME: ${{ inputs.hostname }}
+        run: |
+          test "$(uname -m)" = aarch64
+          df -h /
+          bash tests/scripts.sh
+          bash scripts/build-image
+      - name: Verify the boot partition without writing a card
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mtools
+          bash tests/image.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tapofon-rpi5-${{ github.sha }}
+          path: dist/tapofon-rpi5.img.zst*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Generate units offline, before any network services start.
+base=/var/lib/tapofon-local
+[[ -s $base/share && -s $base/smb ]] || exit 0
+share=$(<"$base/share")
+[[ $share =~ ^//[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || exit 1
+out=$1
+unit=srv-tapofon-nas
+cat > "$out/$unit.mount" <<EOF
+[Unit]
+Description=Tapofon TrueNAS
+[Mount]
+What=$share
+Where=/srv/tapofon/nas
+Type=cifs
+Options=ro,nosuid,nodev,noexec,_netdev,nofail,soft,echo_interval=5,credentials=$base/smb,vers=3.1.1,uid=mpd,gid=audio,forceuid,forcegid,dir_mode=0550,file_mode=0440,iocharset=utf8
+TimeoutSec=12
+EOF
+cat > "$out/$unit.automount" <<EOF
+[Unit]
+Description=Tapofon automount
+[Automount]
+Where=/srv/tapofon/nas
+EOF
+mkdir -p "$out/multi-user.target.wants"
+ln -sf "../$unit.automount" "$out/multi-user.target.wants/$unit.automount"

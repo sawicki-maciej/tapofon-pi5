@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export MPD_HOST=127.0.0.1
+mac=$(</var/lib/tapofon-local/speaker)
+[[ $mac =~ ^([A-F0-9]{2}:){5}[A-F0-9]{2}$ ]] || exit 1
+# Stop even when the first check after boot finds the speaker unavailable.
+# Reconnection must never send an implicit play command.
+if ! timeout 4 bluealsa-cli list-pcms | grep -Fi "/dev_${mac//:/_}/a2dpsrc/sink" >/dev/null; then
+  timeout 3 mpc stop >/dev/null || true
+  timeout 12 bluetoothctl --timeout 9 connect "$mac" >/dev/null
+elif current=$(timeout 3 mpc --format '%file%' current) && [[ $current == nas/* ]]; then
+  if ! timeout -k 1 10 stat -- "/srv/tapofon/$current" >/dev/null 2>&1; then
+    timeout 3 mpc stop >/dev/null || true
+  fi
+fi

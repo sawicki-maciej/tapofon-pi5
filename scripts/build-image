@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+args=()
+if [[ -n ${TAPOFON_HOSTNAME:-} ]]; then
+  [[ $TAPOFON_HOSTNAME =~ ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || {
+    echo 'Use a single lowercase hostname starting with a letter, at most 63 characters.' >&2
+    exit 2
+  }
+  args+=(--impure)
+fi
+nix --extra-experimental-features 'nix-command flakes' build \
+  --no-update-lock-file --print-build-logs .#sdImage "${args[@]}"
+images=(result/sd-image/*.img.zst)
+[[ ${#images[@]} == 1 && -s ${images[0]} ]] || { echo 'Expected one .img.zst image' >&2; exit 1; }
+file=tapofon-rpi5.img.zst
+mkdir -p dist
+zstd -qt "${images[0]}"
+cp "${images[0]}" "dist/$file"
+(cd dist && sha256sum "$file" > "$file.sha256" && sha256sum -c "$file.sha256")

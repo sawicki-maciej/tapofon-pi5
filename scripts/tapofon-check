@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set +e
+set -uo pipefail
+export MPD_HOST=127.0.0.1
+echo 'Private diagnostics. Redact network, device and library identifiers before sharing.'
+echo '=== SPI ==='
+ls -l /dev/spidev0.0
+echo '=== Bluetooth / A2DP ==='
+timeout 5 bluetoothctl show
+timeout 5 bluealsa-cli list-pcms
+echo '=== NAS ==='
+timeout -k 1 14 ls /srv/tapofon/nas | head
+findmnt -M /srv/tapofon/nas -o TARGET,FSTYPE,SOURCE
+echo '=== MPD ==='
+timeout 4 mpc outputs
+timeout 4 mpc status
+echo '=== Services ==='
+for unit in bluetooth bluealsa mpd tapofon tapofon-paneld tapofon-connect.timer; do
+  printf '%-24s' "$unit"
+  systemctl --no-pager is-active "$unit" || true
+done
+echo '=== CPU temperature (millidegrees Celsius) ==='
+cat /sys/class/thermal/thermal_zone0/temp
+exit 0

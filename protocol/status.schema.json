@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["state", "volume", "title"],
+  "properties": {
+    "state": {"enum": ["play", "pause", "stop"]},
+    "volume": {"type": "integer", "minimum": 0, "maximum": 100},
+    "title": {"type": "string", "maxLength": 70, "pattern": "^[ -~]*$"}
+  }
+}

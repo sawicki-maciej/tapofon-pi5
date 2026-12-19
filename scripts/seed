@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+fat=/boot/firmware
+key=$fat/tapofon.pub
+keys=/root/.ssh/authorized_keys
+umask 077
+if [[ -s $key && ! -s $keys ]]; then
+  # Only accept one public key. Preserve existing administrative access.
+  case "$(head -c 24 "$key")" in
+    "ssh-ed25519 "*|"ssh-rsa "*|ecdsa-sha2-*|"sk-ssh-ed25519@"*) ;;
+    *) echo 'Invalid tapofon.pub format' >&2; exit 1;;
+  esac
+  [[ -z $(tail -n +2 "$key" | tr -d '\r\n') ]]
+  ssh-keygen -l -f "$key" >/dev/null
+  install -d -m 700 /root/.ssh
+  tmp=$(mktemp /root/.ssh/.key.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  tr -d '\r' < "$key" > "$tmp"
+  mv "$tmp" "$keys"
+  trap - EXIT
+fi
+if [[ -s $fat/tapofon.nmconnection ]]; then
+  target=/etc/NetworkManager/system-connections/tapofon.nmconnection
+  install -D -m 600 "$fat/tapofon.nmconnection" "$target.new"
+  mv "$target.new" "$target"
+  rm "$fat/tapofon.nmconnection"
+fi

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {"step": {"enum": [-1, 1]}, "click": {"const": true}},
+  "oneOf": [{"required": ["step"]}, {"required": ["click"]}]
+}

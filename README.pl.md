@@ -1,0 +1,204 @@
+# Tapofon · Raspberry Pi 5
+
+[English](README.md) · [Panel](https://github.com/sawicki-maciej/tapofon-paneld/blob/main/README.pl.md) · [Obudowa i stojaki](https://github.com/sawicki-maciej/tapofon-case/blob/main/README.pl.md) · [Serwis i testy](docs/maintenance.md)
+
+Połóż kartę NFC, żeby włączyć album albo utwór. PN532 odczytuje UID przez SPI.
+Program w Ruście wybiera pliki na udziale SMB z TrueNAS. MPD wysyła dźwięk
+przez BlueALSA i Bluetooth A2DP do Edifiera D12. Opcjonalny CrowPanel służy
+do zmiany głośności i pauzy.
+
+**Pierwszy test na sprzęcie jest jeszcze przed nami.** Zacznij na stole, z
+Ethernetem, jednym małym albumem na NAS i nisko ustawioną głośnością D12.
+Odłóż montaż obudowy i podłączenie panelu do chwili, gdy karta uruchomi muzykę.
+Przygotuj Pi 5 z chłodzeniem i zasilaczem, microSD (w projekcie 64 GB), PN532
+z SPI 3,3 V, karty ISO 14443A, osobno zasilany D12 i zaufaną sieć domową.
+
+## 1. Pobierz obraz
+
+Na komputerze otwórz [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
+Zaloguj się do GitHuba, wybierz udany przebieg na `main` i pobierz artefakt
+`tapofon-rpi5-<commit>`. Po 14 dniach artefakt wygasa. Mając uprawnienia
+do zapisu, możesz wybrać **Run workflow**. Opcjonalnie podaj neutralną nazwę
+hosta. Domyślna to `tapofon`. Parametry i logi są publiczne. Nie podawaj tam
+danych sieci, haseł ani kluczy.
+
+Rozpakuj ZIP. W jego katalogu sprawdź sumę, kompresję i rozpakuj obraz.
+Na macOS zainstaluj wcześniej zstd przez `brew install zstd`. Na Linuksie
+możesz użyć `sha256sum -c`. Po każdym błędzie przerwij.
+
+```sh
+shasum -a 256 -c tapofon-rpi5.img.zst.sha256
+zstd -t tapofon-rpi5.img.zst
+zstd -d tapofon-rpi5.img.zst
+```
+
+Alternatywnie na Linuksie ARM64 z Nix, Bash, GNU coreutils, zstd i kilkudziesięcioma
+GB miejsca uruchom w klonie `bash scripts/build-image` lub
+`TAPOFON_HOSTNAME=player-2 bash scripts/build-image`. Wyniki będą w `dist/`.
+Na Apple Silicon użyj maszyny wirtualnej z Linuksem ARM64. Linux x86 wymaga
+buildera ARM albo emulatora.
+
+## 2. Przygotuj kartę i logowanie
+
+1. W Raspberry Pi Imager wybierz własny obraz `tapofon-rpi5.img`. Sprawdź
+   właściwą kartę. **Zapis usuwa jej poprzednią zawartość.** Pomiń personalizację
+   Raspberry Pi OS, poczekaj na weryfikację, wysuń kartę i włóż ją ponownie.
+2. Do głównego katalogu partycji FAT `FIRMWARE` skopiuj jeden **publiczny**
+   klucz SSH jako `tapofon.pub`. Klucz prywatny zostaje na komputerze.
+   Logowanie odbywa się tylko kluczem. Import zachowuje istniejący niepusty
+   plik authorized_keys. Na macOS z gotowym kluczem Ed25519 użyj polecenia
+   poniżej. Na Linuksie podstaw ścieżkę montowania FAT.
+
+```sh
+cp ~/.ssh/id_ed25519.pub /Volumes/FIRMWARE/tapofon.pub
+```
+
+W razie potrzeby utwórz osobną parę poleceniem
+`ssh-keygen -t ed25519 -f ~/.ssh/tapofon`, skopiuj jej plik **.pub**
+i do poleceń SSH dodaj `-i ~/.ssh/tapofon`.
+
+3. Na pierwsze uruchomienie podłącz Ethernet. Jeżeli potrzebujesz od razu
+   Wi-Fi, skopiuj [szablon](examples/tapofon.nmconnection.example) na FAT jako
+   `tapofon.nmconnection`. **Dopiero na karcie** wpisz SSID i hasło WPA2.
+   Zapisz jako zwykły tekst UTF-8 bez dodatkowego rozszerzenia. System instaluje
+   profil z prawami 0600 i usuwa kopię z FAT. Hasło jest na FAT jawne, a usunięcie
+   pliku nie gwarantuje wymazania danych.
+4. Odmontuj kartę, umieść ją w wyłączonym Pi i podłącz czytnik.
+
+## 3. Podłącz PN532 i sprawdź karty
+
+Przewody i przełączniki zmieniaj przy **odłączonym zasilaniu**. Sprawdź napięcie
+oraz tabelę SPI na swoim module. Dla układu zgodnego z [Elechouse V3](https://www.elechouse.com/elechouse/images/product/PN532_module_V3/PN532_%20Manual_V3.pdf)
+ustawienie SPI to 1 OFF i 2 ON. Linie GPIO Pi pracują przy 3,3 V.
+IRQ i RST pozostają wolne.
+
+| PN532 | Fizyczny pin Pi | Sygnał |
+| --- | ---: | --- |
+| VCC | 1 | 3,3 V |
+| GND | 6 | Masa |
+| MOSI | 19 | GPIO10 |
+| MISO | 21 | GPIO9 |
+| SCK | 23 | GPIO11 |
+| SS / SSEL | **29** | **GPIO5** |
+
+Nakładka `spi0-1cs` przenosi CS0 na GPIO5. Pozostaw fizyczny pin 24 wolny.
+Sterownik pracuje w trybie 0 przy 500 kHz i programowo odwraca kolejność bitów.
+
+Włącz Pi i odczekaj kilka minut. Z komputera połącz się poleceniem poniżej.
+Jeśli zmieniłeś nazwę, podstaw swoją. Gdy mDNS nie działa, odszukaj adres
+w dzierżawach DHCP na routerze.
+
+```sh
+ssh root@tapofon.local
+```
+
+Dalsze polecenia wykonuj **na Pi jako root**. Aby przejść na Wi-Fi, użyj
+`nmcli device wifi list` oraz `nmcli --ask device wifi connect "NAZWA_SIECI"`.
+Po odpięciu kabla sprawdź ponowne logowanie.
+
+```sh
+systemctl stop tapofon
+ls -l /dev/spidev0.0
+tapofon scan
+```
+
+Szukaj komunikatu `PN532 firmware`. Przed kolejnym przyłożeniem odczekaj
+sekundę bez karty. Zapisz UID prywatnie i powtórz skan dziesięciu kart
+w odwrotnej kolejności. Sprawdź stabilność i unikalność przed wydrukiem
+okładek. Program tylko czyta karty. Identyczne UID wybiorą tę samą muzykę.
+Zakończ przez Ctrl+C.
+
+## 4. Sparuj D12
+
+Włącz tryb parowania Bluetooth na D12. Odłącz telefon, który może przejmować
+połączenie. Sprawdź `systemctl is-active bluetooth bluealsa`. Uruchom
+`bluetoothctl` i w jego konsoli wpisz kolejno poniższe polecenia.
+
+```text
+power on
+agent on
+default-agent
+scan on
+```
+
+Poczekaj na D12. Zastąp przykładowy adres we wszystkich poleceniach adresem
+własnego głośnika. Pomiń `pair`, jeśli jest już sparowany.
+
+```text
+scan off
+pair 00:00:5E:00:53:01
+trust 00:00:5E:00:53:01
+connect 00:00:5E:00:53:01
+info 00:00:5E:00:53:01
+quit
+```
+
+Wynik `bluealsa-cli list-pcms` powinien zawierać ścieżkę kończącą się
+na `/dev_00_00_5E_00_53_01/a2dpsrc/sink` z cyframi Twojego adresu.
+Przed przejściem dalej sprawdź obecność tej ścieżki PCM.
+
+## 5. Odtwórz pierwszy plik
+
+Na TrueNAS przygotuj niewielki udział SMB 3.1.1 z osobnym kontem mającym
+wyłącznie prawa przechodzenia przez katalogi i odczytu. Nazwa udziału bez
+spacji, podkatalogi mogą mieć spacje i polskie litery. Numeruj pliki od 01,
+02 itd., ponieważ odtwarzacz sortuje według ścieżek.
+
+```sh
+tapofon-setup
+tapofon-check
+```
+
+Podaj MAC sparowanego D12, udział w formacie `//nas.example/Music`, użytkownika
+i hasło. Poświadczenia pozostają na Pi. Sprawdź wpis `cifs` dla
+`/srv/tapofon/nas` oraz widoczne pliki. Usługi kart i panelu mogą być
+jeszcze nieaktywne. **Aktualizuj indeks tylko przy dostępnym i zamontowanym NAS.**
+
+```sh
+mpc update --wait nas
+mpc listall nas | head -20
+mpc volume 25
+tapofon play 'nas/Album/01.flac'
+mpc status
+```
+
+Użyj ścieżki z listy. Sprawdź, czy **słyszysz muzykę na D12**. Wypróbuj
+`mpc pause`, `mpc play`, `mpc stop` i `tapofon play 'nas/Album'`.
+
+## 6. Przypisz karty i dodaj ekran
+
+Zamiast sztucznych UID wpisz odczytane identyfikatory i rzeczywiste ścieżki.
+
+```sh
+tapofon bind 00112233 'nas/Album'
+tapofon bind 11223344 'nas/Other/01.flac'
+systemctl start tapofon
+systemctl status tapofon
+```
+
+Po sekundzie bez karty przyłóż jedną. Pozostawienie karty nie powtarza albumu.
+Po zabraniu muzyka gra dalej. Kolejna karta zmienia wybór. Ponowne położenie
+tej samej po zdjęciu zaczyna od początku. Nieznana karta zachowuje kolejkę.
+Po zmianie przypisania wystarczy nowe przyłożenie. Po każdym `scan` ponownie
+uruchom usługę. Automatyczny start wymaga pliku przypisań.
+
+Teraz wykonaj [kopię i instalację CrowPanelu](https://github.com/sawicki-maciej/tapofon-paneld/blob/main/README.pl.md).
+Użyj `tapofon-setup panel` ze stabilną ścieżką USB. Osobna usługa
+`tapofon-paneld` steruje MPD. Obrót zmienia poziom o 2 punkty w zakresie 0–65%.
+Klik pauzuje lub wznawia. Przy zatrzymanej kolejce klik nie włącza muzyki.
+Limit pokrętła nie ogranicza fizycznego regulatora D12 ani bezpośrednich klientów MPD.
+
+## 7. Sprawdź przed montażem
+
+- Zrestartuj Pi z kartą na czytniku. Powinno być cicho do zdjęcia i ponownego
+  przyłożenia. Sprawdź zatrzymanie po ostatnim utworze.
+- Wyłącz D12 na pół minuty i włącz ponownie. Poczekaj na powrót PCM.
+  Próby połączenia odbywają się mniej więcej co 15 sekund. Przyłóż kartę ponownie.
+- Odłącz NAS i sprawdź powrót połączenia. Ponów wybór. Podczas muzyki odłącz
+  i podłącz panel. Sprawdź też działanie po dwóch godzinach ciszy i następnego dnia.
+- Powtórz odczyty przez wydruk i sprawdź temperaturę w zamkniętym korpusie.
+  Przed odłączeniem prądu użyj `systemctl poweroff`.
+
+Przy problemach zacznij od `tapofon-check` oraz `journalctl -b -u tapofon -u mpd`.
+Przed publikacją usuń prywatne identyfikatory z logów.
+[Diagnostyka, kopie i aktualizacje](docs/maintenance.md) · [Licencja MIT](LICENSE)
