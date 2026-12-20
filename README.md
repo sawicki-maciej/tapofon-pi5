@@ -7,6 +7,11 @@ its UID over SPI. A Rust service selects files from a read-only TrueNAS SMB
 share. MPD plays through BlueALSA to an Edifier D12 over Bluetooth A2DP.
 An optional USB CrowPanel controls volume and pause.
 
+[Prepare your library](docs/library.md) for individual tracks, folders, local
+M3U/M3U8 playlists, artwork and audiobook resume. Panel v2 shows the cover,
+title, artist, album, time, queue position and a progress ring. Older panels
+continue to work with basic status. Both devices need v2 for rich metadata.
+
 **First hardware trial pending.** Start on the bench with Ethernet, a small
 music folder, a low speaker volume and the case open. Keep the panel disconnected
 until you can hear one song selected by a card. You need a Pi 5 with cooling,
@@ -16,7 +21,9 @@ SPI, ISO 14443A cards, the separately powered speaker and a trusted LAN.
 ## 1. Get an SD image
 
 On a computer open [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
-Select a successful run on `main` and download the artifact named
+Select a successful run on `main` that matches your device. Check the
+artifact name before downloading. The image file inside each ZIP uses
+the same name, even for custom hosts. The artifact is named
 `tapofon-rpi5-<device>-<commit>`. Sign in to GitHub to download artifacts. They expire
 after 14 days. Maintainers can run the workflow again, including with an optional
 hostname and `card_removal_ms`. Defaults are `tapofon` and 1500 ms.
@@ -201,7 +208,8 @@ systemctl status tapofon
 With the defaults, leave the field empty for about two seconds before the
 first tap or a repeat. Short read gaps are ignored. Removal leaves the music
 playing. A different card switches immediately. Re-tapping the same card
-after confirmed removal starts over.
+after confirmed removal restarts ordinary music. Audiobooks resume when
+the entire queue is under `Audiobooki/` or `Audiobooks/` on the share.
 An unknown card leaves the queue alone. Rebinding updates the next tap.
 Start the service again after using `scan`. Automatic startup requires a map.
 

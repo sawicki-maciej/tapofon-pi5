@@ -63,6 +63,25 @@ it was superseded before starting playback. A timed-out selection is never
 retried automatically. Speaker and active path checks are periodic. Short
 outages between polls can go undetected. Test actual disconnects before daily use.
 
+## Library services
+
+See the [library guide](library.md). `tapofon-paneld` runs the pinned
+FFmpeg headless binary in a background worker. It accepts local JPEG files
+and attached pictures in MP3 and FLAC. Each decoder attempt has a five-second
+timeout. The player and bookmark observer work without the panel.
+For an empty image, check file name case, permissions for user tapofon
+and the firmware version. No cover or media file is cached on the SD card.
+
+`tapofon-bookmarks` observes MPD without changing playback. Check
+`systemctl status tapofon-bookmarks` and its private journal for failures.
+Files in `/var/lib/tapofon-local/bookmarks/` belong to tapofon (directory
+0700, files 0600). Each JSON record stores a version, the ordered paths,
+zero-based chapter and elapsed seconds. The version is 1. File names use a
+stable queue fingerprint. The player checks the full list and version
+before restoring. Incomplete or invalid records are ignored. Stop the
+observer before backing up or restoring these files and preserve ownership.
+Use a private backup because the files contain media names.
+
 ## State and recovery
 
 Version 1 of the local state layout lives under `/var/lib/tapofon-local/`.
@@ -134,15 +153,17 @@ bash tests/config.sh
 ```
 
 For a quick edit run `cargo test --locked`. The integration test isolates
-localhost, generates two FLAC files, simulates BlueALSA, exercises a real MPD
-with null output and opens a pseudo-terminal twice. A missing initial MPD
+localhost, generates FLAC, MP3 and JPEG fixtures, simulates BlueALSA and
+exercises a real null-output MPD. Pseudo-terminals test v1 fallback, v2
+negotiation, Unicode, artwork CRC and USB recovery. The suite also checks
+ordered playlists and bookmark recovery across a process restart. A missing initial MPD
 database and a broken pipe at deliberate unplug are expected. Hosted Ubuntu
 uses sudo to create the network and mount namespaces, then setpriv to run
 the test as the unprivileged runner. Local tests use rootless bubblewrap.
 No household credentials or devices are used.
 
-[The panel repository](https://github.com/sawicki-maciej/tapofon-panel/blob/d22d3aea625a235293aee69ba286fbc03b6f3f90/PROTOCOL.md)
-owns protocol v1. The files under protocol/ are a verbatim test snapshot.
+[The panel repository](https://github.com/sawicki-maciej/tapofon-panel/blob/e6741468f3542b3226d19a115ec683a531cd9967/PROTOCOL.md)
+owns protocol v2 and the v1 fallback. The files under protocol/ are a verbatim test snapshot.
 Update PANEL_COMMIT, that link and the fixtures together after an upstream change.
 The networked comparison is separate so Rust and Nix tests work offline after
 dependencies are cached.

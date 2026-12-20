@@ -7,6 +7,12 @@ Program w Ruście wybiera pliki na udziale SMB z TrueNAS. MPD wysyła dźwięk
 przez BlueALSA i Bluetooth A2DP do Edifiera D12. Opcjonalny CrowPanel służy
 do zmiany głośności i pauzy.
 
+[Przygotuj bibliotekę na TrueNAS](docs/library.pl.md). Znajdziesz tam
+przykłady folderów, playlist M3U/M3U8, okładek i wznawiania audiobooków.
+Panel v2 pokazuje okładkę, tytuł, wykonawcę, album, czas, pozycję w kolejce
+i pierścień postępu. Starszy panel zachowuje podstawowe funkcje. Pełny
+widok wymaga v2 na obu urządzeniach.
+
 **Pierwszy test na sprzęcie jest jeszcze przed nami.** Zacznij na stole, z
 Ethernetem, jednym małym albumem na NAS i nisko ustawioną głośnością D12.
 Odłóż montaż obudowy i podłączenie panelu do chwili, gdy karta uruchomi muzykę.
@@ -16,7 +22,9 @@ z SPI 3,3 V, karty ISO 14443A, osobno zasilany D12 i zaufaną sieć domową.
 ## 1. Pobierz obraz
 
 Na komputerze otwórz [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
-Zaloguj się do GitHuba, wybierz udany przebieg na `main` i pobierz artefakt
+Zaloguj się do GitHuba, wybierz udany przebieg na `main` i sprawdź nazwę
+urządzenia w nazwie artefaktu. Plik obrazu wewnątrz ZIP ma identyczną nazwę
+dla wszystkich profili. Pobierz artefakt
 `tapofon-rpi5-<urządzenie>-<commit>`. Po 14 dniach artefakt wygasa. Mając uprawnienia
 do zapisu, możesz wybrać **Run workflow**. Opcjonalnie podaj neutralną nazwę
 hosta i próg `card_removal_ms`. Domyślne wartości to `tapofon` i 1500 ms.
@@ -203,7 +211,8 @@ systemctl status tapofon
 Przy ustawieniach domyślnych zostaw czytnik pusty przez około dwie sekundy
 przed pierwszym lub ponownym przyłożeniem. Krótkie przerwy odczytu są ignorowane.
 Po zabraniu muzyka gra dalej. Inna karta od razu zmienia wybór. Ponowne położenie
-tej samej po potwierdzonym zdjęciu zaczyna od początku. Nieznana karta zachowuje kolejkę.
+tej samej po potwierdzonym zdjęciu zaczyna muzykę od początku. Audiobook
+wznawia się, gdy cała kolejka pochodzi z `Audiobooki/` lub `Audiobooks/` na udziale. Nieznana karta zachowuje kolejkę.
 Po zmianie przypisania wystarczy nowe przyłożenie. Po każdym `scan` ponownie
 uruchom usługę. Automatyczny start wymaga pliku przypisań.
 
