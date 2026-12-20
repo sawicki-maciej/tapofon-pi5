@@ -9,6 +9,7 @@ select_device "$@"
 config=$(device_nix eval "" --json --apply '
   c: {
     system = c.system.build.toplevel.outPath;
+    panelPath = c.systemd.services.tapofon-paneld.environment.PATH;
     player = c.systemd.services.tapofon.serviceConfig.ExecStart;
     mpd = c.systemd.services.mpd.serviceConfig;
   }')
@@ -17,10 +18,13 @@ for tool in tapofon tapofon-setup tapofon-check bluealsa bluealsa-cli bluetoothc
   test -x "$system/sw/bin/$tool"
 done
 "$system/sw/bin/bluealsa-cli" --help | grep -F list-pcms
+panel_path=$(jq -er '.panelPath' <<< "$config")
+decoder=$(PATH="$panel_path" command -v ffmpeg)
+test -x "$decoder"
 player=$(jq -er '.player | split(" ")[0]' <<< "$config")
 mpd=$(jq -er '.mpd.ExecStart[-1] | split(" ")[0]' <<< "$config")
 pre=$(jq -er '.mpd.ExecStartPre[0]' <<< "$config")
 post=$(jq -er '.mpd.ExecStartPost[0]' <<< "$config")
 "$player" --help
 "$mpd" --version
-TAPOFON_BIN="$player" TAPOFON_MPD="$mpd" TAPOFON_PRE="$pre" TAPOFON_POST="$post" bash tests/playback.sh
+TAPOFON_FFMPEG="$decoder" TAPOFON_BIN="$player" TAPOFON_MPD="$mpd" TAPOFON_PRE="$pre" TAPOFON_POST="$post" bash tests/playback.sh

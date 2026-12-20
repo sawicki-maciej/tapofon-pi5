@@ -36,7 +36,7 @@ fn ready() -> Result<()> {
     );
     Ok(())
 }
-async fn client() -> Result<Client> {
+pub async fn client() -> Result<Client> {
     let (c, _) = Client::connect(
         TcpStream::connect(ADDRESS)
             .await
@@ -63,10 +63,19 @@ pub async fn play(path: &str, fresh: impl Fn() -> bool) -> Result<()> {
         Ok(probe.stdout.starts_with(b"directory"))
     })
     .await??;
+    let list = if !dir && crate::playlist::is_playlist(path) {
+        let selection = path.to_owned();
+        Some(tokio::task::spawn_blocking(move || crate::playlist::read(&selection)).await??)
+    } else {
+        None
+    };
     ensure!(fresh(), "Selection expired");
     let result = timeout(Duration::from_secs(12), async {
         let c = client().await?;
-        let files = if dir {
+        let files = if let Some(tracks) = list {
+            crate::playlist::check(&c, &tracks).await?;
+            tracks
+        } else if dir {
             let prefix = format!("{path}/");
             let mut songs = c
                 .command(cmd::ListAllIn::directory(path))
@@ -97,6 +106,7 @@ pub async fn play(path: &str, fresh: impl Fn() -> bool) -> Result<()> {
 
 async fn select(c: &Client, files: &[String], fresh: &impl Fn() -> bool) -> Result<()> {
     ensure!(!files.is_empty(), "Empty selection");
+    let (chapter, second) = crate::books::resume(files).await?;
     let old = c.command(cmd::Queue).await?;
     let mut ids = Vec::new();
     let result = async {
@@ -116,8 +126,18 @@ async fn select(c: &Client, files: &[String], fresh: &impl Fn() -> bool) -> Resu
         c.command(cmd::SetConsume(false)).await?;
         tokio::task::spawn_blocking(ready).await??;
         ensure!(fresh(), "Superseded selection");
-        let first = *ids.first().context("Missing first track")?;
-        c.command(cmd::Play::song(first)).await?;
+        let selected = *ids.get(chapter).context("Missing selected track")?;
+        if second > 0 {
+            // seekid selects and starts the chapter at the desired time without
+            // a burst of audio at the beginning of the file.
+            c.command(cmd::SeekTo(selected.into(), Duration::from_secs(second)))
+                .await?;
+            if c.command(cmd::Status).await?.state == PlayState::Paused {
+                c.command(cmd::SetPause(false)).await?;
+            }
+        } else {
+            c.command(cmd::Play::song(selected)).await?;
+        }
         Ok::<(), anyhow::Error>(())
     }
     .await;
@@ -181,43 +201,70 @@ pub fn display_text(s: &str) -> String {
 pub fn delta(vol: u8, step: i16) -> u8 {
     (vol as i16 + step.clamp(-MAX_BATCH, MAX_BATCH) * STEP_PERCENT).clamp(0, CAP as i16) as u8
 }
-pub async fn panel_command(step: i16, click: bool) -> Result<String> {
+pub struct Display {
+    status: serde_json::Value,
+    track: Option<String>,
+}
+impl Display {
+    pub fn wire(mut self, rich: bool, cache: &mut crate::cover::Cache) -> String {
+        if rich {
+            self.status["art"] = cache.select(self.track.as_deref()).into();
+        }
+        self.status.to_string()
+    }
+}
+fn label(s: &str) -> String {
+    s.chars()
+        .take(70)
+        .map(|c| match c {
+            '–' | '—' => '-',
+            c if c.is_ascii_graphic() || "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ".contains(c) => c,
+            _ => ' ',
+        })
+        .collect()
+}
+fn seconds(d: Option<Duration>) -> u32 {
+    d.map_or(0, |v| v.as_secs().min(u32::MAX.into()) as u32)
+}
+pub async fn panel_command(step: i16, click: bool, rich: bool) -> Result<Display> {
     timeout(Duration::from_secs(2), async {
         let c = client().await?;
         let mut s = c.command(cmd::Status).await?;
-        if step != 0 {
-            c.command(cmd::SetVolume(delta(s.volume, step))).await?;
-        }
+        if step != 0 { c.command(cmd::SetVolume(delta(s.volume, step))).await?; }
         if click && s.state != PlayState::Stopped {
-            c.command(cmd::SetPause(s.state == PlayState::Playing))
-                .await?;
+            c.command(cmd::SetPause(s.state == PlayState::Playing)).await?;
         }
-        if click || step != 0 {
-            s = c.command(cmd::Status).await?;
-        }
+        if click || step != 0 { s = c.command(cmd::Status).await?; }
         let state = match s.state {
             PlayState::Playing => "play",
             PlayState::Paused => "pause",
             _ => "stop",
         };
-        let title = if let Some(row) = c.command(cmd::CurrentSong).await? {
-            let song = &row.song;
-            display_text(
-                song.title()
-                    .unwrap_or_else(|| song.url.rsplit('/').next().unwrap_or_default()),
-            )
-        } else {
-            String::new()
-        };
-        Ok::<_, anyhow::Error>(snapshot(state, s.volume, &title))
-    })
-    .await?
+        let row=c.command(cmd::CurrentSong).await?;
+        let song=row.as_ref().map(|r|&r.song);
+        let title=song.map_or("",|t|t.title().filter(|x|!x.trim().is_empty())
+            .unwrap_or_else(||t.url.rsplit('/').next().unwrap_or_default()));
+        if !rich {
+            return Ok::<_,anyhow::Error>(Display{
+                status:snapshot(state,s.volume,&display_text(title)),track:None});
+        }
+        let artist=song.and_then(|t|t.artists().first().or_else(||t.album_artists().first()))
+            .map_or("",String::as_str);
+        let status=serde_json::json!({
+            "v":2,"state":state,"volume":s.volume,
+            "title":label(title),"artist":label(artist),
+            "album":label(song.and_then(|t|t.album()).unwrap_or("")),
+            "elapsed":seconds(s.elapsed),"duration":seconds(s.duration.or_else(||song.and_then(|t|t.duration))),
+            "track":row.as_ref().map_or(0,|r|r.position.0+1),
+            "count":s.playlist_length,
+        });
+        let track=song.filter(|t|s.state!=PlayState::Stopped && valid(&t.url)).map(|t|t.url.clone());
+        Ok(Display{status,track})
+    }).await?
 }
-
-fn snapshot(state: &str, volume: u8, title: &str) -> String {
-    serde_json::json!({"state":state,"volume":volume,"title":title}).to_string()
+fn snapshot(state: &str, volume: u8, title: &str) -> serde_json::Value {
+    serde_json::json!({"state":state,"volume":volume,"title":title})
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,7 +275,14 @@ mod tests {
             let text = v["title"].as_str().unwrap();
             let state = v["state"].as_str().unwrap();
             let volume = v["volume"].as_u64().unwrap() as u8;
-            let data = snapshot(state, volume, &display_text(text));
+            if v["v"] == 2 {
+                for key in ["title", "artist", "album"] {
+                    let value = v[key].as_str().unwrap();
+                    assert_eq!(label(value), value);
+                }
+                continue;
+            }
+            let data = snapshot(state, volume, &display_text(text)).to_string();
             assert!(data.len() <= 383);
             let actual: serde_json::Value = serde_json::from_str(&data).unwrap();
             for key in ["state", "title", "volume"] {

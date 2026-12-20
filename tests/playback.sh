@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 bin=${TAPOFON_BIN:-$PWD/target/debug/tapofon}
 [[ -x $bin ]] || { echo 'First run cargo build --locked'; exit 1; }
 mpd=${TAPOFON_MPD:-$(command -v mpd)}
+ffmpeg=${TAPOFON_FFMPEG:-$(command -v ffmpeg)}
 net=(--unshare-net)
 launcher=(bwrap)
 # Ubuntu hosted runners restrict unprivileged user namespace creation. Let the
@@ -17,9 +18,23 @@ fi
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 cp tests/panel.py "$t/panel.py"
+cp tests/media.py "$t/media.py"
 mkdir -p "$t"/{local,bin,serial,music/nas/empty,mpd/playlists,run} "$t/music/nas/Łódź"
 ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=440:duration=25' "$t/music/nas/Łódź/01.flac"
 cp "$t/music/nas/Łódź/01.flac" "$t/music/nas/Łódź/02.flac"
+# Local reference library. Include spaces, tags, a cover file and an embedded picture.
+mkdir -p "$t"/{local/bookmarks,music/nas/{Audiobooki/Test,Playlists,Embedded}}
+cp "$t/music/nas/Łódź/01.flac" "$t/music/nas/Audiobooki/Test/01.flac"
+cp "$t/music/nas/Łódź/01.flac" "$t/music/nas/Audiobooki/Test/02.flac"
+printf '#EXTM3U\r\n../Łódź/02.flac\r\n../Łódź/01.flac\r\n../Łódź/02.flac\r\n' > "$t/music/nas/Playlists/Test.m3u8"
+printf '../Łódź/01.flac\n../missing.mp3\n' > "$t/music/nas/Playlists/Bad.m3u"
+printf '../../outside.mp3\n' > "$t/music/nas/Playlists/Escape.m3u"
+ffmpeg -nostdin -loglevel error -f lavfi -i 'color=c=red:s=64x64' -frames:v 1 -threads 1 "$t/music/nas/Łódź/cover.jpg"
+ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=45' \
+  -i "$t/music/nas/Łódź/cover.jpg" -c:a libmp3lame -c:v copy -map 0:a -map 1:v \
+  -metadata title="Żółty liść" -metadata artist="Ćma" -metadata album="Łąka" \
+  -metadata:s:v comment="Cover (front)" -id3v2_version 3 "$t/music/nas/Embedded/01 - Intro.mp3"
+printf 'broken' > "$t/music/nas/Embedded/cover.jpg"
 echo '00:00:5E:00:53:01' > "$t/local/speaker"
 cat > "$t/bin/bluealsa-cli" <<'EOF'
 #!/bin/sh
@@ -100,6 +115,42 @@ done
 tapofon bind 00112233 'nas/Łódź'
 python3 /tmp/panel.py
 [[ $(query status) == *'state: play'* ]]
+python3 /tmp/media.py
+tapofon play 'nas/Playlists/Test.m3u8'
+[[ $(query playlist) == $'0:file: nas/Łódź/02.flac\n1:file: nas/Łódź/01.flac\n2:file: nas/Łódź/02.flac' ]]
+for bad in Bad Escape; do
+  if tapofon play "nas/Playlists/$bad.m3u" 2>/dev/null; then exit 1; fi
+  [[ $(query status) == *'playlistlength: 3'* ]]
+done
+echo 'OK - M3U order, repeats and rejected entries without losing the queue'
+tapofon bookmarks &
+observer=$!
+tapofon play nas/Audiobooki/Test
+query 'seek 1 11'
+query 'pause 1'
+sleep 2
+kill -0 "$observer"
+test -n "$(find /var/lib/tapofon-local/bookmarks -name '*.json' -perm 0600 -print -quit)"
+kill "$observer"
+wait "$observer" || true
+tapofon play nas/Łódź
+sleep 1
+query stop
+tapofon bookmarks &
+observer=$!
+tapofon play nas/Audiobooki/Test
+query status
+[[ $(query status) == *'state: play'* ]]
+[[ $(query status) == *'song: 1'* ]]
+[[ $(query status | awk '/^elapsed:/ {print int($2)}') -ge 10 ]]
+query 'seek 1 23'
+sleep 4
+[[ $(query status) == *'state: stop'* ]]
+tapofon play nas/Audiobooki/Test
+[[ $(query status) == *'song: 0'* ]]
+kill "$observer"
+wait "$observer" || true
+echo 'OK - independent audiobook observer, chapter, seek, pause and natural end'
 query 'stop'
 echo 'OK - MPD, file, sorted album, missing speaker, empty library and bad paths'
 EOF
@@ -113,7 +164,7 @@ opts=()
   --perms 0755 --dir /srv --perms 0755 --dir /var --perms 0755 --dir /var/lib \
   --perms 0755 --dir /run --bind "$t/run" /run/mpd --bind "$t/mpd" /var/lib/mpd \
   --bind "$t/local" /var/lib/tapofon-local --ro-bind "$t/music" /srv/tapofon \
-  --ro-bind "$bin" /tmp/bin/tapofon --ro-bind "$mpd" /tmp/bin/mpd \
+  --ro-bind "$bin" /tmp/bin/tapofon --ro-bind "$mpd" /tmp/bin/mpd --ro-bind "$ffmpeg" /tmp/bin/ffmpeg \
   --setenv TAPOFON_PRE "${TAPOFON_PRE:-}" --setenv TAPOFON_POST "${TAPOFON_POST:-}" \
   --setenv PATH /tmp/bin:/usr/bin:/bin --setenv HOME /tmp --chdir /tmp \
   "${inner[@]}"

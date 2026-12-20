@@ -80,6 +80,7 @@ in {
   '';
   systemd.tmpfiles.rules = [
     "d ${local} 0755 root root -"
+    "d ${local}/bookmarks 0700 tapofon tapofon -"
     "d /srv/tapofon 0755 root root -"
     "d /srv/tapofon/nas 0755 root root -"
   ];
@@ -164,7 +165,26 @@ in {
       StartLimitIntervalSec = 0;
     };
   };
+  systemd.services.tapofon-bookmarks = {
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "mpd.service" ];
+    after = [ "mpd.service" ];
+    unitConfig.StartLimitIntervalSec = 0;
+    serviceConfig = {
+      User = "tapofon";
+      ExecStart = "${app}/bin/tapofon bookmarks";
+      Restart = "always";
+      RestartSec = 4;
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+      ProtectHome = true;
+      ProtectSystem = "strict";
+      ReadWritePaths = [ "${local}/bookmarks" ];
+      UMask = "0077";
+    };
+  };
   systemd.services.tapofon-paneld = {
+    path = [ pkgs.coreutils pkgs.ffmpeg-headless ];
     wantedBy = [ "multi-user.target" ];
     after = [ "mpd.service" ];
     wants = [ "mpd.service" ];

@@ -15,7 +15,7 @@ echo '=== MPD ==='
 timeout 4 mpc outputs
 timeout 4 mpc status
 echo '=== Services ==='
-for unit in bluetooth bluealsa mpd tapofon tapofon-paneld tapofon-connect.timer; do
+for unit in bluetooth bluealsa mpd tapofon tapofon-paneld tapofon-bookmarks tapofon-connect.timer; do
   printf '%-24s' "$unit"
   systemctl --no-pager is-active "$unit" || true
 done

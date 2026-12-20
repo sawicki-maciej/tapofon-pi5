@@ -2,3 +2,5 @@
 {"state":"pause","volume":0,"title":"A \"track\""}
 {"state":"stop","volume":100,"title":""}
 {"state":"play","volume":65,"title":"Lodz","future":{"a":1}}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"Próba","elapsed":4,"duration":20,"track":1,"count":2,"art":""}
+{"v":2,"state":"pause","volume":25,"title":"ĄĆĘŁŃÓŚŹŻąćęłńóśźż","artist":"Łódź","album":"Próba","elapsed":4,"duration":20,"track":1,"count":2,"art":"1234abcd"}

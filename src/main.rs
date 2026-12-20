@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
 
+mod books;
+mod cover;
 mod music;
 mod nfc;
 mod panel;
+mod playlist;
 
 use anyhow::{bail, ensure, Context, Result};
 use std::collections::BTreeMap;
@@ -164,9 +167,10 @@ fn main() -> Result<()> {
         ["play", path] => runtime()?.block_on(music::play(path, || true)),
         ["bind", uid, path] => bind(Path::new(CARDS), uid, path),
         ["run"] => scan(true),
+        ["bookmarks"] => runtime()?.block_on(books::watch()),
         ["panel"] => panel::run(&runtime()?),
         ["--help"] | [] => {
-            println!("tapofon scan | play 'nas/…' | bind UID 'nas/…' | run | panel");
+            println!("tapofon scan | play 'nas/…' | bind UID 'nas/…' | run | panel | bookmarks");
             Ok(())
         }
         _ => bail!("Unknown arguments. Run tapofon --help"),

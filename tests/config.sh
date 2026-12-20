@@ -24,6 +24,8 @@ device_nix eval "" --json --apply '
       (pkg: (pkg.pname or "") == "bluez-alsa") c.systemd.services.tapofon.path)).configureFlags;
     audio = c.systemd.services.bluealsa.serviceConfig.ExecStart;
     player = c.systemd.services.tapofon.serviceConfig.User;
+    panelPath = c.systemd.services.tapofon-paneld.environment.PATH;
+    bookmarks = c.systemd.services.tapofon-bookmarks.serviceConfig;
     panel = c.systemd.services.tapofon-paneld.serviceConfig.User;
   }
 ' | python3 -c '
@@ -43,6 +45,10 @@ assert "audio" in c["mpdGroups"]
 assert "--enable-cli" in c["audioFlags"]
 assert "a2dp-source" in " ".join(c["audio"])
 assert c["player"]==c["panel"]=="tapofon"
+assert "ffmpeg-headless" in c["panelPath"]
+assert c["bookmarks"]["User"] == "tapofon"
+assert c["bookmarks"]["ReadWritePaths"] == ["/var/lib/tapofon-local/bookmarks"]
+assert c["bookmarks"]["ExecStart"].endswith("/bin/tapofon bookmarks")
 print("NixOS configuration checks passed")
 '
 

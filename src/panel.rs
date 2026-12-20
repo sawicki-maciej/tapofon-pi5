@@ -6,14 +6,37 @@ use std::time::{Duration, Instant};
 const HEARTBEAT: Duration = Duration::from_millis(850);
 const MAX_EVENT: usize = 128;
 
-fn event(line: &[u8]) -> Option<(i16, bool)> {
+#[derive(Debug, PartialEq, Eq)]
+enum Event {
+    Knob(i16, bool),
+    Hello,
+    Request(String, usize),
+}
+fn event(line: &[u8]) -> Option<Event> {
     let val: serde_json::Value = serde_json::from_slice(line).ok()?;
-    match (val.get("step"), val.get("click")) {
-        (Some(step), None) => match step.as_i64()? {
-            s @ (-1 | 1) => Some((s as i16, false)),
+    match (
+        val.get("step"),
+        val.get("click"),
+        val.get("panel"),
+        val.get("cover"),
+        val.get("row"),
+    ) {
+        (Some(step), None, None, None, None) => match step.as_i64()? {
+            s @ (-1 | 1) => Some(Event::Knob(s as i16, false)),
             _ => None,
         },
-        (None, Some(click)) if click.as_bool()? => Some((0, true)),
+        (None, Some(click), None, None, None) if click.as_bool()? => Some(Event::Knob(0, true)),
+        (None, None, Some(panel), None, None) if panel.as_u64()? == 2 => Some(Event::Hello),
+        (None, None, None, Some(cover), Some(row)) => {
+            let key = cover.as_str()?;
+            let first = row.as_u64()?;
+            (first < 128
+                && key.len() == 8
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+            .then(|| Event::Request(key.to_owned(), first as usize))
+        }
         _ => None,
     }
 }
@@ -24,7 +47,7 @@ struct Lines {
     overflow: bool,
 }
 impl Lines {
-    fn push(&mut self, byte: u8) -> Option<(i16, bool)> {
+    fn push(&mut self, byte: u8) -> Option<Event> {
         if byte == b'\n' {
             let command = if self.overflow {
                 None
@@ -60,16 +83,27 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
     let mut reader = BufReader::new(port.try_clone()?);
     let mut lines = Lines::default();
     let mut last: Option<Instant> = None;
+    let mut rich = false;
+    let mut art = crate::cover::Cache::default();
     loop {
         let (mut steps, mut click) = (0i16, false);
+        let mut request = None;
         match reader.fill_buf() {
             Ok([]) => anyhow::bail!("Panel disconnected"),
             Ok(buf) => {
                 let size = buf.len();
                 for &b in buf {
-                    if let Some((s, c)) = lines.push(b) {
-                        steps = steps.saturating_add(s);
-                        click ^= c;
+                    match lines.push(b) {
+                        Some(Event::Knob(s, c)) => {
+                            steps = steps.saturating_add(s);
+                            click ^= c;
+                        }
+                        Some(Event::Hello) => {
+                            rich = true;
+                            last = None;
+                        }
+                        Some(Event::Request(key, row)) if rich => request = Some((key, row)),
+                        _ => (),
                     }
                 }
                 reader.consume(size);
@@ -78,11 +112,14 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
             Err(e) => return Err(e.into()),
         }
         if click || steps != 0 || last.is_none_or(|t| t.elapsed() >= HEARTBEAT) {
-            match runtime.block_on(music::panel_command(steps, click)) {
-                Ok(data) => writeln!(port, "{data}")?,
+            match runtime.block_on(music::panel_command(steps, click, rich)) {
+                Ok(data) => writeln!(port, "{}", data.wire(rich, &mut art))?,
                 Err(_) => eprintln!("MPD unavailable. Retrying."),
             }
             last = Some(Instant::now());
+        }
+        if let Some((key, row)) = request {
+            art.reply(&key, row, &mut port)?;
         }
     }
 }
@@ -98,14 +135,14 @@ mod tests {
         for line in include_str!("../protocol/event.invalid.jsonl").lines() {
             assert!(event(line.as_bytes()).is_none(), "{line}");
         }
-        assert_eq!(event(br#"{"click":true}"#), Some((0, true)));
-        assert_eq!(event(br#"{"step":-1}"#), Some((-1, false)));
+        assert_eq!(event(br#"{"click":true}"#), Some(Event::Knob(0, true)));
+        assert_eq!(event(br#"{"step":-1}"#), Some(Event::Knob(-1, false)));
     }
     #[test]
     fn discard_the_entire_oversized_record() {
         let mut lines = Lines::default();
         let data = format!("{:<128}x\ninvalid\n{{\"step\":1}}\r\n", r#"{"click":true}"#);
         let got: Vec<_> = data.bytes().filter_map(|b| lines.push(b)).collect();
-        assert_eq!(got, [(1, false)]);
+        assert_eq!(got, [Event::Knob(1, false)]);
     }
 }

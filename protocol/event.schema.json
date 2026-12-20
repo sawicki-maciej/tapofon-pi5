@@ -1,6 +1,58 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "properties": {"step": {"enum": [-1, 1]}, "click": {"const": true}},
-  "oneOf": [{"required": ["step"]}, {"required": ["click"]}]
+  "properties": {
+    "step": {
+      "enum": [
+        -1,
+        1
+      ]
+    },
+    "click": {
+      "const": true
+    },
+    "panel": {
+      "const": 2
+    },
+    "cover": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{8}$"
+    },
+    "row": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 127
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "step"
+      ]
+    },
+    {
+      "required": [
+        "click"
+      ]
+    },
+    {
+      "required": [
+        "panel"
+      ]
+    },
+    {
+      "required": [
+        "cover",
+        "row"
+      ]
+    }
+  ],
+  "dependentRequired": {
+    "cover": [
+      "row"
+    ],
+    "row": [
+      "cover"
+    ]
+  }
 }

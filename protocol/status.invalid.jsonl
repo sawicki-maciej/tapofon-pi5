@@ -9,3 +9,10 @@
 {"state":"play","volume":5,"title":"a\u0000b"}
 {"state":"play","volume":5,"title":"Łódź"}
 {"state":"play","volume":5,"title":"12345678901234567890123456789012345678901234567890123456789012345678901"}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"Próba","elapsed":4,"duration":20,"track":1,"count":2,"art":"abc"}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"Próba","elapsed":-1,"duration":20,"track":1,"count":2,"art":""}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"a\nb","elapsed":4,"duration":20,"track":1,"count":2,"art":""}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"ĄĆĘŁŃÓŚŹŻąćęłńóśźżĄĆĘŁŃÓŚŹŻąćęłńóśźżĄĆĘŁŃÓŚŹŻąćęłńóśźżĄĆĘŁŃÓŚŹŻąćęłńóśźż","album":"Próba","elapsed":4,"duration":20,"track":1,"count":2,"art":""}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"Próba","elapsed":4,"duration":4294967296,"track":1,"count":2,"art":""}
+{"v":3,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"Próba","elapsed":4,"duration":20,"track":1,"count":2,"art":""}
+{"v":2,"state":"play","volume":25,"title":"W górę","artist":"Łódź","album":"Próba","elapsed":4,"duration":20,"track":1,"art":""}

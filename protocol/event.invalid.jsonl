@@ -8,3 +8,9 @@
 {"step":"1","click":true}
 {"step":-1,"click":null}
 []
+{"panel":1}
+{"cover":"1234abcd","row":0,"step":1}
+{"cover":"1234abcd","row":128}
+{"cover":"1234abcd","row":-1}
+{"cover":"zzzzzzzz","row":0}
+{"panel":2,"row":0}
