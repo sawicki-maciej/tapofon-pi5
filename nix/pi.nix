@@ -118,7 +118,13 @@ in {
     after = [ "bluetooth.service" "bluealsa.service" ];
     unitConfig.ConditionPathExists = "${local}/speaker";
     path = tools;
-    serviceConfig = { Type = "oneshot"; TimeoutStartSec = "25s"; };
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "25s";
+      # Keeps the marker of an unanswered path check between runs.
+      RuntimeDirectory = "tapofon-connect";
+      RuntimeDirectoryPreserve = true;
+    };
     script = builtins.readFile ../scripts/connect;
   };
   systemd.timers.tapofon-connect = {

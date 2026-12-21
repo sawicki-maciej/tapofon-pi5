@@ -35,6 +35,7 @@ device_nix eval "" --json --apply '
     audioFlags = (builtins.head (builtins.filter
       (pkg: (pkg.pname or "") == "bluez-alsa") c.systemd.services.tapofon.path)).configureFlags;
     audio = c.systemd.services.bluealsa.serviceConfig.ExecStart;
+    connect = c.systemd.services.tapofon-connect.serviceConfig;
     player = c.systemd.services.tapofon.serviceConfig.User;
     panelPath = c.systemd.services.tapofon-paneld.environment.PATH;
     bookmarks = c.systemd.services.tapofon-bookmarks.serviceConfig;
@@ -72,6 +73,8 @@ assert "a2dp-source" in " ".join(c["audio"])
 # The link and the MPD output must use the same rate.
 assert "--a2dp-force-audio-cd" in " ".join(c["audio"])
 assert [o["format"] for o in c["mpd"]["audio_output"]] == ["44100:16:2"]
+assert c["connect"]["RuntimeDirectory"] == "tapofon-connect"
+assert c["connect"]["RuntimeDirectoryPreserve"] is True
 assert c["player"]==c["panel"]=="tapofon"
 assert "ffmpeg-headless" in c["panelPath"]
 assert c["bookmarks"]["User"] == "tapofon"

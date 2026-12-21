@@ -35,7 +35,9 @@ disconnected and connected again.
 The share is mounted with `rsize=65536`. While a large read is in transit,
 other requests on the share wait for it. At about 1.4 MB/s over Wi-Fi a
 `stat` waited up to 16 seconds behind 4 MiB reads and up to 3 seconds
-behind 64 KiB reads, at the same transfer rate.
+behind 64 KiB reads, at the same transfer rate. The reconnect timer checks
+the playing file with a ten-second limit. It stops playback at once on an
+error, and after two checks in a row without an answer.
 
 ## Private diagnostics
 
@@ -53,6 +55,7 @@ Never paste an unredacted report into a public issue.
 | Empty share | `findmnt -M /srv/tapofon/nas`, `journalctl -b -u srv-tapofon-nas.mount`. Check SMB 3.1.1 and the read-only account, rerun `tapofon-setup`. |
 | Playback fails | `mpc outputs`, `mpc status`, `journalctl -b -u mpd -u tapofon`. Check the path in `mpc listall nas` and try one file. |
 | Output fails to open | `journalctl -b -u bluealsa`, then `bluealsa-cli info` with the PCM path. The link must report 44100 Hz. Restore a lost PCM with `bluetoothctl disconnect` and `connect`. |
+| Music stops by itself | `journalctl -b -u tapofon-connect` names an unreachable file or two unanswered checks. Measure the read speed from the share where the player stands. |
 | No card playback | `systemctl status tapofon`. Stop it before `tapofon scan`, then start it again. Repair an invalid map before rebinding. |
 | Panel waiting | `ls -l /dev/serial/by-*/`, `journalctl -b -u tapofon-paneld`. Re-select the link after changing USB sockets. |
 | Cooling | Read `/sys/class/thermal/thermal_zone0/temp` in millidegrees Celsius during indexing and an hour of playback. Check kernel logs for throttling. |
