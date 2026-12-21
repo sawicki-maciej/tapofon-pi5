@@ -32,6 +32,11 @@ Opening the PCM at another rate makes it renegotiate the link. With BlueZ
 5.86 and the D12 that failed and removed the PCM until the speaker was
 disconnected and connected again.
 
+The share is mounted with `rsize=65536`. While a large read is in transit,
+other requests on the share wait for it. At about 1.4 MB/s over Wi-Fi a
+`stat` waited up to 16 seconds behind 4 MiB reads and up to 3 seconds
+behind 64 KiB reads, at the same transfer rate.
+
 ## Private diagnostics
 
 Run `tapofon-check` locally. Its output includes device and network details.
