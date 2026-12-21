@@ -71,7 +71,7 @@ assert "audio" in c["mpdGroups"]
 assert "--enable-cli" in c["audioFlags"]
 assert "a2dp-source" in " ".join(c["audio"])
 # The link and the MPD output must use the same rate.
-assert "--a2dp-force-audio-cd" in " ".join(c["audio"])
+assert "--a2dp-force-audio-cd" in c["audio"][-1].split()
 assert [o["format"] for o in c["mpd"]["audio_output"]] == ["44100:16:2"]
 assert c["connect"]["RuntimeDirectory"] == "tapofon-connect"
 assert c["connect"]["RuntimeDirectoryPreserve"] is True
