@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Only a pending credential can trigger this unit. tailscaled owns node state.
+set -euo pipefail
+state=/var/lib/tapofon-local/tailscale
+key=$state/auth.key
+[[ -s $key ]] || exit 0
+
+backend() {
+  timeout 5 tailscale status --json --peers=false 2>/dev/null |
+    jq -er '.BackendState' 2>/dev/null
+}
+
+# A previous attempt may have completed just after its timeout. Never force
+# reauthentication or log a login URL, local addresses or the credential.
+case "$(backend)" in
+  Running|NeedsMachineAuth) ;;
+  NeedsLogin|Stopped)
+    timeout 28 tailscale up --timeout=23s --ssh=false --accept-dns=false \
+      --accept-routes=false --auth-key="file:$key" >/dev/null 2>&1 || true
+    ;;
+  *) echo 'Waiting for the Tailscale daemon.' >&2; exit 1 ;;
+esac
+case "$(backend)" in
+  Running) echo 'Tailscale connected.' ;;
+  NeedsMachineAuth) echo 'Approve this device in the Tailscale admin console.' ;;
+  *) echo 'Enrollment pending. Check network, time and auth key validity.' >&2; exit 1 ;;
+esac
+touch "$state/enrolled"
+rm -f "$key"

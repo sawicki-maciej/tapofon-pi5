@@ -17,7 +17,19 @@ device_nix eval "" --json --apply '
     inherit (c.sdImage) firmwarePartitionName;
     overlay = c.hardware.raspberry-pi.config.all.dt-overlays."spi0-1cs";
     mpd = c.services.mpd.settings;
-    ssh = c.services.openssh.settings.PasswordAuthentication;
+    ssh = c.services.openssh.settings;
+    inherit (c.services.openssh) authorizedKeysFiles authorizedKeysCommand startWhenNeeded;
+    sshCondition = c.systemd.services.sshd.unitConfig.ConditionFileNotEmpty;
+    fat = c.fileSystems."/boot/firmware".options;
+    seed = c.systemd.services.tapofon-seed.before;
+    wifi = c.networking.networkmanager.enable;
+    ports = c.networking.firewall.allowedTCPPorts;
+    tailscale = {
+      inherit (c.services.tailscale) enable openFirewall authKeyFile disableTaildrop;
+      state = c.systemd.services.tailscaled.unitConfig.ConditionPathIsDirectory;
+      pending = c.systemd.services.tapofon-enroll.unitConfig.ConditionFileNotEmpty;
+      enroll = c.systemd.services.tapofon-enroll.serviceConfig;
+    };
     groups = c.users.users.tapofon.extraGroups;
     mpdGroups = c.users.users.mpd.extraGroups;
     audioFlags = (builtins.head (builtins.filter
@@ -39,7 +51,20 @@ assert c["overlay"]["enable"] and cs["enable"] and cs["value"]==5
 assert c["mpd"]["music_directory"]=="/srv/tapofon"
 assert c["mpd"]["bind_to_address"]=="127.0.0.1"
 assert c["mpd"]["state_file"]=="/run/mpd/state"
-assert c["ssh"] is False
+ssh=c["ssh"]
+assert ssh["AllowUsers"] == ["root"] and ssh["PermitRootLogin"] == "prohibit-password"
+assert ssh["AuthenticationMethods"] == "publickey" and ssh["PubkeyAuthentication"]
+assert not ssh["PasswordAuthentication"] and not ssh["KbdInteractiveAuthentication"]
+assert c["authorizedKeysFiles"] == [c["sshCondition"]] == ["/root/.ssh/authorized_keys"]
+assert c["authorizedKeysCommand"] == "none" and not c["startWhenNeeded"]
+assert c["ports"] == [22] and c["wifi"] and "umask=0077" in c["fat"]
+assert {"sshd.service","NetworkManager.service","tailscaled.service"}.issubset(c["seed"])
+ts=c["tailscale"]
+assert ts["enable"] and ts["disableTaildrop"] and not ts["openFirewall"]
+assert ts["authKeyFile"] is None
+assert ts["state"] == "/var/lib/tapofon-local/tailscale"
+assert ts["pending"] == ts["state"] + "/auth.key"
+assert ts["enroll"]["Restart"] == "on-failure" and ts["enroll"]["TimeoutStartSec"] == "45s"
 assert {"spi","audio","dialout"}.issubset(c["groups"])
 assert "audio" in c["mpdGroups"]
 assert "--enable-cli" in c["audioFlags"]

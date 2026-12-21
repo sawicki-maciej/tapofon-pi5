@@ -13,6 +13,7 @@ let
     ${builtins.readFile ../scripts/mount-generator}
   '';
 in {
+  imports = [ ./access.nix ];
   # The locked package builds the daemon and the ALSA plugin but omits
   # the PCM discovery tool used by the player and the reconnect timer.
   nixpkgs.overlays = [
@@ -39,34 +40,8 @@ in {
   };
   boot.kernelModules = [ "spidev" "cifs" ];
   boot.supportedFilesystems = { cifs = true; zfs = false; };
-  networking.networkmanager.enable = true;
-  networking.useDHCP = false;
-  services.avahi = {
-    enable = true;
-    openFirewall = true;
-    publish = { enable = true; addresses = true; };
-  };
-  services.openssh = {
-    enable = true;
-    authorizedKeysInHomedir = true;
-    settings = {
-      PermitRootLogin = "prohibit-password";
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-    };
-  };
-  # Provision the first SSH public key from the FAT partition.
-  systemd.services.tapofon-seed = {
-    wantedBy = [ "multi-user.target" ];
-    before = [ "sshd.service" "NetworkManager.service" ];
-    after = [ "local-fs.target" ];
-    unitConfig.RequiresMountsFor = "/boot/firmware";
-    serviceConfig.Type = "oneshot";
-    path = [ pkgs.coreutils pkgs.openssh ];
-    script = builtins.readFile ../scripts/seed;
-  };
   environment.systemPackages = tools ++ [
-    app (script "tapofon-setup") (script "tapofon-check")
+    app (script "tapofon-check")
     pkgs.alsa-utils pkgs.nano pkgs.iw pkgs.usbutils
   ];
   users.users.tapofon = {

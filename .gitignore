@@ -30,3 +30,5 @@ panel
 .ruff_cache/
 __pycache__/
 bookmarks/
+
+*.authkey

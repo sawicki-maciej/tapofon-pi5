@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/device
 select_device "$@"
+helper=$PWD/tools/prepare.py
 cd "$output_dir"
 sha256sum -c tapofon-rpi5.img.zst.sha256
 tmp=$(mktemp -d)
@@ -35,7 +36,8 @@ mlabel -i "$tmp/boot" -s :: | grep -i FIRMWARE
 mtype -i "$tmp/boot" ::config.txt > "$tmp/config"
 grep -Fx 'dtoverlay=spi0-1cs' "$tmp/config"
 grep -Fx 'dtparam=cs0_pin=5' "$tmp/config"
-for private in tapofon.pub tapofon.nmconnection; do
+mtype -i "$tmp/boot" ::prepare.py | cmp - "$helper"
+for private in tapofon.pub tapofon.nmconnection tapofon.country tapofon.authkey; do
   if mdir -i "$tmp/boot" "::$private" >/dev/null 2>&1; then exit 1; fi
 done
 prefix=$(sed -n 's/^os_prefix=//p' "$tmp/config")

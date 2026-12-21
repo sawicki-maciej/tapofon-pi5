@@ -8,6 +8,39 @@ install -d -m 755 "$d"
 stage=$(mktemp -d "$d/.setup.XXXXXX")
 trap 'rm -r "$stage"' EXIT
 
+if [[ ${1:-} == tailscale ]]; then
+  # The seed service stages the key before NetworkManager starts. An owner
+  # connected over SSH can also enroll later without placing a secret on FAT.
+  [[ $# == 1 || ( $# == 2 && $2 == --defer ) ]] || exit 2
+  ts=$d/tailscale
+  if [[ -e $ts/enrolled ]]; then
+    echo 'Already enrolled. Revoke any unused auth key in the admin console.' >&2
+    exit 1
+  fi
+  if [[ -t 0 ]]; then
+    IFS= read -r -s -p 'One-off Tailscale auth key ' auth
+    echo
+  else
+    IFS= read -r -n 1025 auth || [[ -n $auth ]]
+    if IFS= read -r -n 1 extra || [[ -n $extra ]]; then exit 1; fi
+  fi
+  auth=${auth%$'\r'}
+  [[ ${#auth} -le 1024 && $auth =~ ^tskey-auth-[a-zA-Z0-9_-]+$ ]] || {
+    echo 'Expected a single Tailscale auth key.' >&2
+    exit 1
+  }
+  printf '%s\n' "$auth" > "$stage/auth.key"
+  unset auth
+  install -d -m 700 "$ts"
+  if [[ $# == 1 ]]; then systemctl stop tapofon-enroll.service; fi
+  mv "$stage/auth.key" "$ts/auth.key"
+  if [[ $# == 1 ]]; then
+    systemctl start --no-block tailscaled.service tapofon-enroll.service
+    echo 'Enrollment queued. Check tailscale status.'
+  fi
+  exit 0
+fi
+
 if [[ ${1:-} == panel ]]; then
   port=${2:-}
   [[ $port =~ ^/dev/serial/by-(id|path)/[a-zA-Z0-9_.:+-]+$ && -c $port ]] || {
@@ -20,7 +53,7 @@ if [[ ${1:-} == panel ]]; then
   systemctl restart tapofon-paneld
   exit 0
 fi
-[[ $# == 0 ]] || { echo 'Usage: tapofon-setup [panel /dev/serial/...]' >&2; exit 2; }
+[[ $# == 0 ]] || { echo 'Usage: tapofon-setup [tailscale | panel /dev/serial/...]' >&2; exit 2; }
 read -r -p "MAC of the paired D12 (00:00:5E:00:53:01) " mac
 mac=${mac^^}
 [[ $mac =~ ^([A-F0-9]{2}:){5}[A-F0-9]{2}$ && $mac != 00:00:00:00:00:00 ]] || {

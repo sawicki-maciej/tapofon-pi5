@@ -22,27 +22,8 @@ if command -v systemd-analyze >/dev/null; then
 fi
 echo '//nas.example/Music,foo' > "$t/config/share"
 if bash "$t/gen" "$t/out"; then exit 1; fi
-sed -e "s|/boot/firmware|$t/boot|g" -e "s|/root/.ssh|$t/root/.ssh|g" \
-    -e "s|/etc/NetworkManager|$t/nm|g" scripts/seed > "$t/seed"
-ssh-keygen -q -t ed25519 -N '' -f "$t/key"
-cp "$t/key" "$t/boot/tapofon.pub"
-if bash "$t/seed" 2>/dev/null; then exit 1; fi
-[[ ! -e "$t/root/.ssh/authorized_keys" ]]
-cp "$t/key.pub" "$t/boot/tapofon.pub"
-cp examples/tapofon.nmconnection.example "$t/boot/tapofon.nmconnection"
-bash "$t/seed"
-cmp "$t/key.pub" "$t/root/.ssh/authorized_keys"
-[[ ! -e $t/boot/tapofon.nmconnection ]]
-[[ $(stat -c %a "$t/nm/system-connections/tapofon.nmconnection") == 600 ]]
-echo invalid > "$t/boot/tapofon.pub"
-bash "$t/seed"
-cmp "$t/key.pub" "$t/root/.ssh/authorized_keys"
-echo "OK - SMB generator, public key and Wi-Fi import"
-[[ $(stat -c %a "$t/root/.ssh/authorized_keys") == 600 ]]
-mv "$t/root/.ssh/authorized_keys" "$t/saved"
-cat "$t/key.pub" "$t/key.pub" > "$t/boot/tapofon.pub"
-if bash "$t/seed"; then exit 1; fi
-[[ ! -e "$t/root/.ssh/authorized_keys" ]]
+echo "OK - SMB generator"
+python3 -I tests/access.py
 
 mkdir -p "$t/bin"
 export CALLS="$t/calls"

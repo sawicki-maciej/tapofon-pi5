@@ -43,7 +43,7 @@
           default = pkgs.mkShell {
             packages = with pkgs; [
               cargo rustc clippy rustfmt shellcheck mpd mpc ffmpeg-headless
-              openssh python3 zstd systemd
+              openssh python3 zstd systemd jq networkmanager
             ];
           };
         });

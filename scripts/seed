@@ -4,24 +4,58 @@ fat=/boot/firmware
 key=$fat/tapofon.pub
 keys=/root/.ssh/authorized_keys
 umask 077
-if [[ -s $key && ! -s $keys ]]; then
-  # Only accept one public key. Preserve existing administrative access.
-  case "$(head -c 24 "$key")" in
-    "ssh-ed25519 "*|"ssh-rsa "*|ecdsa-sha2-*|"sk-ssh-ed25519@"*) ;;
-    *) echo 'Invalid tapofon.pub format' >&2; exit 1;;
+if [[ -f $key && ! -s $keys ]]; then
+  # Accept one plain public key, without authorized_keys options or certificates.
+  [[ $(stat -c %s "$key") -le 16384 ]] || exit 1
+  mapfile -t lines < "$key"
+  [[ ${#lines[@]} == 1 ]] || { echo 'Expected exactly one public key.' >&2; exit 1; }
+  read -r kind data _ <<< "${lines[0]%$'\r'}"
+  case "$kind" in
+    ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|\
+    sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) ;;
+    *) echo 'Invalid tapofon.pub format' >&2; exit 1 ;;
   esac
-  [[ -z $(tail -n +2 "$key" | tr -d '\r\n') ]]
-  ssh-keygen -l -f "$key" >/dev/null
   install -d -m 700 /root/.ssh
   tmp=$(mktemp /root/.ssh/.key.XXXXXX)
   trap 'rm -f "$tmp"' EXIT
-  tr -d '\r' < "$key" > "$tmp"
+  printf '%s %s\n' "$kind" "$data" > "$tmp"
+  ssh-keygen -lf "$tmp" >/dev/null 2>&1 || { echo 'Invalid SSH key.' >&2; exit 1; }
   mv "$tmp" "$keys"
   trap - EXIT
+  rm "$key"
+fi
+# A card without an administrator must never join a tailnet.
+[[ -s $keys ]] || { echo 'Missing tapofon.pub. SSH disabled.' >&2; exit 1; }
+country=/var/lib/tapofon-local/wifi-country
+if [[ -f $fat/tapofon.country ]]; then
+  [[ $(stat -c %s "$fat/tapofon.country") -le 4 ]] || exit 1
+  code=$(< "$fat/tapofon.country")
+  code=${code%$'\r'}
+  [[ $code =~ ^[A-Z]{2}$ ]] || { echo 'Invalid Wi-Fi country.' >&2; exit 1; }
+  install -d -m 755 "${country%/*}"
+  printf '%s\n' "$code" > "$country.new"
+  mv "$country.new" "$country"
+  rm "$fat/tapofon.country"
+fi
+if [[ -s $country ]]; then
+  code=$(< "$country")
+  [[ $code =~ ^[A-Z]{2}$ ]] && timeout 5 iw reg set "$code" ||
+    echo 'Check Wi-Fi country with iw reg get.' >&2
 fi
 if [[ -s $fat/tapofon.nmconnection ]]; then
   target=/etc/NetworkManager/system-connections/tapofon.nmconnection
-  install -D -m 600 "$fat/tapofon.nmconnection" "$target.new"
-  mv "$target.new" "$target"
+  install -d -m 700 "${target%/*}"
+  tmp=$(mktemp "${target%/*}/.wifi.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  # Parse before replacing the working profile. Do not send secrets to logs.
+  timeout 8 nmcli --offline connection modify connection.autoconnect yes \
+    < "$fat/tapofon.nmconnection" > "$tmp" 2>/dev/null ||
+    { echo 'Invalid NetworkManager profile.' >&2; exit 1; }
+  mv "$tmp" "$target"
+  trap - EXIT
   rm "$fat/tapofon.nmconnection"
+fi
+if [[ -s $fat/tapofon.authkey ]]; then
+  tapofon-setup tailscale --defer < "$fat/tapofon.authkey"
+  rm "$fat/tapofon.authkey"
 fi
