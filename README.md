@@ -240,6 +240,8 @@ controls.
   Confirm the album ends without repeating.
 - Switch the D12 off for half a minute. Check the PCM returns after powering
   it back on. Connection attempts run roughly every 15 seconds. Select again.
+- Play a whole album where the player will stand. A stop early in a track
+  points to a slow link to the share. See `journalctl -b -u tapofon-connect`.
 - Interrupt NAS access and restore it. Check the mount and retry with a tap.
   Test panel disconnect and reconnect during music.
 - Repeat after two hours idle, the next day and through the printed wall.

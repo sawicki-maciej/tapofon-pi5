@@ -33,6 +33,7 @@ for tool in systemctl bluetoothctl mpc bluealsa-cli; do
 #!/usr/bin/env bash
 echo "${0##*/} $*" >> "$CALLS"
 if [[ ${0##*/} == bluealsa-cli ]]; then echo "${PCM:-}"; fi
+if [[ ${0##*/} == mpc && $* == *' current' ]]; then echo "${CURRENT:-}"; fi
 STUB
   chmod +x "$t/bin/$tool"
 done
@@ -53,7 +54,9 @@ grep -Fxq 'password=example only,with spaces' "$t/device/smb"
 grep -Fxq '00:00:5E:00:53:01' "$t/device/speaker"
 grep -Fxq 'systemctl start srv-tapofon-nas.automount' "$CALLS"
 ! grep -q 'example only' "$CALLS" || exit 1
-sed "s|/var/lib/tapofon-local|$t/device|g" scripts/connect > "$t/connect"
+mkdir -p "$t"/{run,slow,music/nas}
+sed -e "s|/var/lib/tapofon-local|$t/device|g" -e "s|/run/tapofon-connect|$t/run|g" \
+  -e "s|/srv/tapofon/|$t/music/|g" scripts/connect > "$t/connect"
 : > "$CALLS"
 bash "$t/connect"
 grep -Fxq 'mpc stop' "$CALLS"
@@ -61,6 +64,41 @@ grep -Fq 'connect 00:00:5E:00:53:01' "$CALLS"
 : > "$CALLS"
 PCM=/org/bluealsa/hci0/dev_00_00_5E_00_53_01/a2dpsrc/sink bash "$t/connect"
 ! grep -Eq 'bluetoothctl|mpc (play|stop)' "$CALLS" || exit 1
+# Check of the playing file. An error stops at once. A missing answer stops
+# only on the second run in a row, and an answer in between starts over.
+: > "$t/music/nas/01.flac"
+cat > "$t/slow/timeout" <<'STUB'
+#!/usr/bin/env bash
+# Stand in for a path check that gets no answer within its limit.
+[[ " $* " != *' stat '* ]] || exit 124
+[[ $1 != -k ]] || shift 2
+shift
+exec "$@"
+STUB
+chmod +x "$t/slow/timeout"
+export PCM=/org/bluealsa/hci0/dev_00_00_5E_00_53_01/a2dpsrc/sink
+check() {
+  : > "$CALLS"
+  CURRENT=$1 PATH="${2:+$t/slow:}$PATH" bash "$t/connect" > /dev/null
+}
+stopped() { grep -Fxq 'mpc stop' "$CALLS"; }
+check nas/01.flac
+! stopped || exit 1
+check nas/01.flac unanswered
+! stopped || exit 1
+[[ -e $t/run/slow ]]
+check nas/01.flac
+! stopped || exit 1
+[[ ! -e $t/run/slow ]]
+check nas/01.flac unanswered
+! stopped || exit 1
+check nas/01.flac unanswered
+stopped
+[[ ! -e $t/run/slow ]]
+check nas/missing.flac
+stopped
+! grep -q bluetoothctl "$CALLS" || exit 1
+unset PCM
 source scripts/device
 select_device
 [[ $device == tapofon && $output_dir == dist ]]
@@ -69,4 +107,4 @@ select_device player-2 examples/devices.json
 for invalid in invalid.example 1unit -bad bad- path/name "host name" "bad'quote" "$(printf '%064d' 0 | tr 0 a)"; do
   if select_device "$invalid" 2>/dev/null; then exit 1; fi
 done
-echo 'OK - private setup, speaker loss and recovery, hostname validation'
+echo 'OK - private setup, speaker loss and recovery, path check, hostname validation'

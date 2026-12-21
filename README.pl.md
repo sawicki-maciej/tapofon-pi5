@@ -243,6 +243,8 @@ Limit pokrętła nie ogranicza fizycznego regulatora D12 ani bezpośrednich klie
   przyłożenia. Sprawdź zatrzymanie po ostatnim utworze.
 - Wyłącz D12 na pół minuty i włącz ponownie. Poczekaj na powrót PCM.
   Próby połączenia odbywają się mniej więcej co 15 sekund. Przyłóż kartę ponownie.
+- Odtwórz cały album w docelowym miejscu. Zatrzymanie na początku utworu
+  wskazuje na wolne połączenie z udziałem. Sprawdź `journalctl -b -u tapofon-connect`.
 - Odłącz NAS i sprawdź powrót połączenia. Ponów wybór. Podczas muzyki odłącz
   i podłącz panel. Sprawdź też działanie po dwóch godzinach ciszy i następnego dnia.
 - Powtórz odczyty przez wydruk i sprawdź temperaturę w zamkniętym korpusie.
