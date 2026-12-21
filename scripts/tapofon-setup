@@ -4,6 +4,29 @@ export MPD_HOST=127.0.0.1
 [[ $EUID == 0 ]] || { echo 'Run as root' >&2; exit 1; }
 d=/var/lib/tapofon-local
 umask 077
+ts=$d/tailscale
+if [[ ${1:-} == tailscale-ssh ]]; then
+  [[ $# == 2 ]] || { echo 'Usage: tapofon-setup tailscale-ssh on|off|status' >&2; exit 2; }
+  case "$2" in
+    on) enabled=true ;;
+    off) enabled=false ;;
+    status) enabled= ;;
+    *) echo 'Usage: tapofon-setup tailscale-ssh on|off|status' >&2; exit 2 ;;
+  esac
+  [[ -f $ts/enrolled && ! -e $ts/auth.key && ! -e $ts/auth-ssh.key ]] || {
+    echo 'Complete Tailscale enrollment first.' >&2; exit 1
+  }
+  if [[ -n $enabled ]]; then
+    # Keep the CLI's own SSH safety checks and preserve unrelated preferences.
+    timeout 30 tailscale set --ssh="$enabled"
+  fi
+  timeout 5 tailscale debug prefs | jq -er '
+    if .RunSSH == true then "Tailscale SSH on"
+    elif .RunSSH == false then "Tailscale SSH off"
+    else error("Cannot read the Tailscale SSH setting") end'
+  exit 0
+fi
+
 install -d -m 755 "$d"
 stage=$(mktemp -d "$d/.setup.XXXXXX")
 trap 'rm -r "$stage"' EXIT
@@ -11,8 +34,10 @@ trap 'rm -r "$stage"' EXIT
 if [[ ${1:-} == tailscale ]]; then
   # The seed service stages the key before NetworkManager starts. An owner
   # connected over SSH can also enroll later without placing a secret on FAT.
-  [[ $# == 1 || ( $# == 2 && $2 == --defer ) ]] || exit 2
-  ts=$d/tailscale
+  shift
+  pending=auth.key
+  if [[ ${1:-} == --ssh ]]; then pending='auth-ssh.key'; shift; fi
+  [[ $# == 0 || ( $# == 1 && $1 == --defer ) ]] || exit 2
   if [[ -e $ts/enrolled ]]; then
     echo 'Already enrolled. Revoke any unused auth key in the admin console.' >&2
     exit 1
@@ -32,9 +57,12 @@ if [[ ${1:-} == tailscale ]]; then
   printf '%s\n' "$auth" > "$stage/auth.key"
   unset auth
   install -d -m 700 "$ts"
-  if [[ $# == 1 ]]; then systemctl stop tapofon-enroll.service; fi
-  mv "$stage/auth.key" "$ts/auth.key"
-  if [[ $# == 1 ]]; then
+  if [[ $# == 0 ]]; then systemctl stop tapofon-enroll.service; fi
+  # Couple the opt-in to this credential only. Replacing a failed enrollment
+  # without --ssh must never silently reuse the previous request.
+  if [[ $pending == auth.key ]]; then rm -f "$ts/auth-ssh.key"; else rm -f "$ts/auth.key"; fi
+  mv "$stage/auth.key" "$ts/$pending"
+  if [[ $# == 0 ]]; then
     systemctl start --no-block tailscaled.service tapofon-enroll.service
     echo 'Enrollment queued. Check tailscale status.'
   fi
@@ -53,7 +81,7 @@ if [[ ${1:-} == panel ]]; then
   systemctl restart tapofon-paneld
   exit 0
 fi
-[[ $# == 0 ]] || { echo 'Usage: tapofon-setup [tailscale | panel /dev/serial/...]' >&2; exit 2; }
+[[ $# == 0 ]] || { echo 'Usage: tapofon-setup [tailscale [--ssh] | tailscale-ssh on|off|status | panel /dev/serial/...]' >&2; exit 2; }
 read -r -p "MAC of the paired D12 (00:00:5E:00:53:01) " mac
 mac=${mac^^}
 [[ $mac =~ ^([A-F0-9]{2}:){5}[A-F0-9]{2}$ && $mac != 00:00:00:00:00:00 ]] || {

@@ -90,7 +90,10 @@ use a pre-approved key when permitted or approve the device later.
   FAT, supply just the public key and use Ethernet and SSH for the rest.
 - Eject the card safely, put it in the unpowered Pi, then connect the reader.
 
-Only root with the selected SSH key can sign in. The image contains no
+By default only root with the selected SSH key can sign in. To allow access
+by tailnet identity on the Tailscale IP, review the [Tailscale SSH instructions](docs/access.md#optional-tailscale-ssh).
+Use `tapofon-setup tailscale-ssh on`, `off` or `status` over the LAN after
+enrollment, or add `--tailscale-ssh` at provisioning. The image contains no
 administrator key. A missing or invalid key on first boot leaves SSH off.
 [Network setup, headless enrollment and recovery](docs/access.md) covers
 manual preparation, host verification and changing Wi-Fi later.

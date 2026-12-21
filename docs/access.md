@@ -48,6 +48,7 @@ NetworkManager, OpenSSH and tailscaled. It also checks for new files on reboot.
 | `tapofon.country` | Two uppercase letters for the country where the radio operates. The Pi saves the code locally and requests it with `iw reg set` before connecting on every boot. |
 | `tapofon.nmconnection` | Optional [NetworkManager profile](../examples/tapofon.nmconnection.example). Fill in the SSID and WPA2 Personal passphrase on the card. The helper handles spaces and escaping. NetworkManager parses it offline before installation under `/etc/NetworkManager/system-connections/` (0600). |
 | `tapofon.authkey` | Optional, one plain Tailscale auth key on one line. Keep the source file outside the repository with mode 0600. The helper leaves the source file on the computer. |
+| `tapofon-ssh.authkey` | Optional variant requesting Tailscale SSH. Supply only one of the two .authkey files. |
 
 If there is no valid administrator key on a fresh card, SSH stays off and
 the remaining inputs stay on FAT. Correct the public key before retrying.
@@ -125,15 +126,49 @@ is independent. Use the Tailscale console and a trusted LAN session for
 reauthentication. Revoke unused keys and remove retired devices.
 
 Only allow trusted administrators to reach TCP 22 in your tailnet policy.
-From an authorized client, replace TAILSCALE_IP with the Pi's Tailscale IP.
+With Tailscale SSH off, run the following command on an authorized client.
+Replace TAILSCALE_IP with the Pi's Tailscale IP.
 Compare the same host key fingerprint you recorded on the LAN.
 
 ```sh
 ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@TAILSCALE_IP
 ```
 
-[OpenSSH](https://man.openbsd.org/sshd_config) verifies the same owner key
-on Ethernet, Wi-Fi and Tailscale. [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh)
-is off. The Pi keeps its LAN DNS for TrueNAS, declines advertised routes and
-does not act as a router or exit node. The image keeps local SSH available.
-No port forwarding on the home router is needed.
+By default [OpenSSH](https://man.openbsd.org/sshd_config) verifies the same
+owner key over the LAN and the Tailscale IP. The Pi keeps its LAN DNS for
+TrueNAS, declines advertised routes and does not act as a router or exit node.
+
+## Optional Tailscale SSH
+
+**Off by default.** With [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh)
+on, the Tailscale daemon handles port 22 on its own IP. The tailnet policy
+decides who can log in and which system accounts they may use. A permitted
+user can log in **without your OpenSSH key**. LAN connections to the Pi
+still require the selected root key. Keep it as a recovery path.
+
+1. Review the tailnet policy before enabling the switch. Restrict both
+   TCP 22 access and the SSH rule to trusted identities and this player.
+   Allow the local user `root` only for the intended administrator. Consider
+   a `check` rule for reauthentication. The switch leaves policy unchanged.
+2. Keep a working session over the LAN open. After enrollment run these
+   commands on the Pi through that session.
+
+```sh
+tapofon-setup tailscale-ssh on
+tapofon-setup tailscale-ssh status
+```
+
+3. From an allowed client, test a second session with
+   `tailscale ssh root@TAILSCALE_IP`. The two servers use different host
+   keys. Independently verify any host key change. The status command
+   reports the device preference. Test a login to confirm policy access.
+4. To return to key-only OpenSSH on the Tailscale IP, run
+   `tapofon-setup tailscale-ssh off` **over the LAN** and test the original
+   SSH command. Switching can interrupt tailnet sessions. The setting is
+   stored by tailscaled across restarts. There is no need to re-enroll.
+
+For unattended first boot, add `--tailscale-ssh` to the helper together with
+`--tailscale` or `--tailscale-file`. To opt in during enrollment over SSH use
+`tapofon-setup tailscale --ssh`. On replacement of a pending key, opt in
+again explicitly. Credentials are staged in `auth-ssh.key` for this option
+and in `auth.key` otherwise. Both variants use the same cleanup rules.

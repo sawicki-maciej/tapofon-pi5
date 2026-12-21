@@ -101,19 +101,21 @@ def prepare(card, args):
         if password != getpass.getpass("Repeat Wi-Fi password "):
             raise ValueError("Passwords differ.")
         files["tapofon.nmconnection"] = wifi_profile(ssid, password)
+    enrollment = "tapofon-ssh.authkey" if args.tailscale_ssh else "tapofon.authkey"
     if args.tailscale:
-        files["tapofon.authkey"] = auth_key(
+        files[enrollment] = auth_key(
             getpass.getpass("One-off Tailscale auth key ").encode()
         )
     if args.tailscale_file:
         with args.tailscale_file.open("rb") as source:
-            files["tapofon.authkey"] = auth_key(source.read(1027))
+            files[enrollment] = auth_key(source.read(1027))
 
     # Publish the key last so an interrupted copy cannot enable partial access.
     files["tapofon.pub"] = key
     for name in (
         "tapofon.pub",
         "tapofon.authkey",
+        "tapofon-ssh.authkey",
         "tapofon.nmconnection",
         "tapofon.country",
     ):
@@ -150,7 +152,18 @@ def main():
     group.add_argument(
         "--tailscale-file", type=Path, help="read one auth key from a private file"
     )
+    parser.add_argument(
+        "--tailscale-ssh",
+        action="store_true",
+        help="use tailnet policy for SSH on the Tailscale address during enrollment",
+    )
     args = parser.parse_args()
+    if args.tailscale_ssh and not (args.tailscale or args.tailscale_file):
+        parser.error("--tailscale-ssh requires --tailscale or --tailscale-file")
+    if args.tailscale_ssh:
+        print(
+            "Tailscale SSH will use tailnet permissions on port 22 of the Tailscale IP."
+        )
     # Abort instead of letting getpass echo secrets when no terminal is available.
     warnings.simplefilter("error", getpass.GetPassWarning)
     try:

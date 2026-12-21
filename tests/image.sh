@@ -37,7 +37,7 @@ mtype -i "$tmp/boot" ::config.txt > "$tmp/config"
 grep -Fx 'dtoverlay=spi0-1cs' "$tmp/config"
 grep -Fx 'dtparam=cs0_pin=5' "$tmp/config"
 mtype -i "$tmp/boot" ::prepare.py | cmp - "$helper"
-for private in tapofon.pub tapofon.nmconnection tapofon.country tapofon.authkey; do
+for private in tapofon.pub tapofon.nmconnection tapofon.country tapofon.authkey tapofon-ssh.authkey; do
   if mdir -i "$tmp/boot" "::$private" >/dev/null 2>&1; then exit 1; fi
 done
 prefix=$(sed -n 's/^os_prefix=//p' "$tmp/config")

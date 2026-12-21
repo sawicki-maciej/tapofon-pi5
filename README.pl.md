@@ -93,7 +93,11 @@ pozwalają, albo zatwierdź Pi po rejestracji.
   na FAT, podaj tylko plik publiczny, podłącz Ethernet i dokończ przez SSH.
 - Bezpiecznie odmontuj kartę, umieść ją w wyłączonym Pi i podłącz czytnik.
 
-Dostęp SSH ma wyłącznie root z wybranym kluczem. Obraz nie zawiera klucza
+Domyślnie dostęp SSH ma wyłącznie root z wybranym kluczem. Aby zezwolić na
+logowanie tożsamością z tailnetu na adresie Tailscale, przeczytaj
+[instrukcję Tailscale SSH](docs/access.pl.md#opcjonalne-tailscale-ssh).
+Po rejestracji użyj przez LAN `tapofon-setup tailscale-ssh on`, `off` lub
+`status`. W kreatorze służy do tego `--tailscale-ssh`. Obraz nie zawiera klucza
 administratora. Przy pierwszym starcie bez prawidłowego klucza SSH pozostaje
 wyłączone. [Instrukcja połączeń i odzyskiwania dostępu](docs/access.pl.md)
 obejmuje też ręczne przygotowanie, weryfikację hosta i późniejszą zmianę Wi-Fi.

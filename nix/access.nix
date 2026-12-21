@@ -4,7 +4,7 @@ let
   keys = "/root/.ssh/authorized_keys";
   setup = pkgs.writeShellApplication {
     name = "tapofon-setup";
-    runtimeInputs = with pkgs; [ coreutils systemd ];
+    runtimeInputs = with pkgs; [ coreutils systemd jq config.services.tailscale.package ];
     text = builtins.readFile ../scripts/tapofon-setup;
   };
 in {
@@ -69,7 +69,7 @@ in {
     description = "Join Tailscale with a pending one-off auth key";
     after = [ "tapofon-seed.service" "tailscaled.service" ];
     wants = [ "tailscaled.service" ];
-    unitConfig.ConditionFileNotEmpty = "${state}/auth.key";
+    unitConfig.ConditionFileNotEmpty = [ "|${state}/auth.key" "|${state}/auth-ssh.key" ];
     path = [ pkgs.coreutils pkgs.jq config.services.tailscale.package ];
     script = builtins.readFile ../scripts/enroll;
     serviceConfig = {

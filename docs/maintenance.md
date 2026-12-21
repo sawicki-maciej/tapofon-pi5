@@ -92,10 +92,10 @@ value per file. `smb` holds plaintext credentials, mode 0600. The SD card is
 unencrypted. Never put this state, a Wi-Fi profile or SSH material into a flake.
 
 The optional `wifi-country` holds a two-letter code. The optional `tailscale/`
-directory (0700) enables the daemon. A pending `auth.key` (0600) is replaced
+directory (0700) enables the daemon. A pending `auth.key` or `auth-ssh.key` (0600) is replaced
 by an empty `enrolled` marker on enrollment. Never clone pending credentials
 or the node state at `/var/lib/tailscale`. The client comes from locked
-nixpkgs (Tailscale 1.104.5, BSD-3-Clause).
+nixpkgs (Tailscale 1.104.5, BSD-3-Clause). Check the [Tailscale SSH setting](access.md#optional-tailscale-ssh) over the LAN before changing remote access.
 
 Keep a private encrypted backup of the card map, local setup, NetworkManager
 profiles, SSH keys and BlueZ pairing state before updates. Shut down cleanly

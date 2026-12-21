@@ -77,9 +77,17 @@ case "$1" in
   up)
     echo "$*" >> "$TEST/calls"
     echo "private diagnostic" >&2
-    cat "$TEST/local/tailscale/auth.key"
+    key=${!#}
+    cat "${key#--auth-key=file:}"
     cp "$TEST/outcome" "$TEST/backend"
     exit 1 ;;
+  set)
+    echo "$*" >> "$TEST/calls"
+    [[ ! -e $TEST/fail ]] || exit 1
+    echo "${2#--ssh=}" > "$TEST/ssh" ;;
+  debug)
+    [[ $2 == prefs ]]
+    printf '{"RunSSH":%s,"unused":"private diagnostic"}' "$(cat "$TEST/ssh")" ;;
   *) exit 2 ;;
 esac
 """,
@@ -233,6 +241,58 @@ esac
         self.invoke("enroll")
         self.assertFalse(self.pending.exists())
         self.assertNotIn("up --", self.log.read_text())
+
+    def test_explicit_tailnet_ssh_opt_in_and_pending_replacement(self):
+        auth = self.root / "private"
+        auth.write_bytes(TOKEN)
+        self.stage("--tailscale-ssh", success=False)
+        self.assertFalse((self.card / "tapofon.pub").exists())
+        self.stage("--tailscale-file", auth, "--tailscale-ssh")
+        requested = self.card / "tapofon-ssh.authkey"
+        self.assertTrue(requested.exists())
+        default = self.card / "tapofon.authkey"
+        default.write_bytes(TOKEN)
+        self.invoke("seed", success=False)
+        self.assertFalse(self.ts.exists())
+        default.unlink()
+        self.invoke("seed")
+        self.assertFalse(requested.exists())
+        pending = self.ts / "auth-ssh.key"
+        self.assertEqual(stat.S_IMODE(pending.stat().st_mode), 0o600)
+        (self.root / "backend").write_text("NeedsLogin")
+        (self.root / "outcome").write_text("NeedsLogin")
+        self.invoke("enroll", success=False)
+        self.assertIn("--ssh=true", self.log.read_text())
+        self.assertIn(f"--auth-key=file:{pending}", self.log.read_text())
+        self.invoke("tapofon-setup", "tailscale-ssh", "on", success=False)
+        self.invoke("tapofon-setup", "tailscale", data=TOKEN)
+        self.assertFalse(pending.exists())
+        self.invoke("tapofon-setup", "tailscale", "--ssh", data=TOKEN)
+        self.assertFalse(self.pending.exists())
+        (self.root / "outcome").write_text("Running")
+        self.invoke("enroll")
+        self.assertFalse(pending.exists())
+        self.assertTrue((self.ts / "enrolled").exists())
+
+    def test_live_switch_changes_only_the_ssh_preference(self):
+        switch = ("tapofon-setup", "tailscale-ssh")
+        self.invoke(*switch, "on", success=False)
+        self.ts.mkdir(parents=True)
+        (self.ts / "enrolled").touch()
+        (self.root / "ssh").write_text("false")
+        self.invoke(*switch, "invalid", success=False)
+        self.invoke(*switch, "on", "--reset", success=False)
+        self.assertEqual(self.invoke(*switch, "status"), b"Tailscale SSH off\n")
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.invoke(*switch, "on"), b"Tailscale SSH on\n")
+        self.assertEqual(self.invoke(*switch, "status"), b"Tailscale SSH on\n")
+        self.assertEqual(self.invoke(*switch, "off"), b"Tailscale SSH off\n")
+        self.assertEqual(
+            self.log.read_text().splitlines(), ["set --ssh=true", "set --ssh=false"]
+        )
+        (self.root / "fail").touch()
+        self.invoke(*switch, "on", success=False)
+        self.assertEqual(self.invoke(*switch, "status"), b"Tailscale SSH off\n")
 
 
 if __name__ == "__main__":

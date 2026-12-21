@@ -54,6 +54,7 @@ NetworkManagerem, OpenSSH i tailscaled. Przy restarcie sprawdza nowe pliki.
 | `tapofon.country` | Dwie wielkie litery kodu kraju użytkowania. Pi zapisuje kod i przy starcie ustawia go przez `iw reg set` przed połączeniem z siecią. |
 | `tapofon.nmconnection` | Opcjonalny [profil NetworkManagera](../examples/tapofon.nmconnection.example). Wpisz nazwę i hasło WPA2 Personal na karcie. Kreator obsługuje spacje i znaki specjalne. NetworkManager sprawdza format przed zapisem w `/etc/NetworkManager/system-connections/` (0600). |
 | `tapofon.authkey` | Opcjonalny klucz Tailscale typu Auth key w jednym wierszu. Plik źródłowy przechowuj poza repozytorium z uprawnieniami 0600. Kreator pozostawia go na komputerze. |
+| `tapofon-ssh.authkey` | Opcjonalny wariant z włączonym Tailscale SSH. Użyj dokładnie jednego z dwóch plików .authkey. |
 
 Jeśli na nowej karcie zabraknie poprawnego klucza administratora, SSH pozostanie
 wyłączone, a pozostałe pliki zostaną na FAT. Popraw plik publiczny przed
@@ -134,15 +135,51 @@ Tailscale i zaufaną sesję w sieci lokalnej. Unieważnij niewykorzystane
 klucze i usuń wycofane urządzenia.
 
 W regułach tailnetu ogranicz dostęp do TCP 22 do zaufanych administratorów.
-Na uprawnionym komputerze podstaw adres Tailscale swojego Pi. Porównaj odcisk
+Przy domyślnie wyłączonym Tailscale SSH wykonaj poniższe polecenie na
+uprawnionym komputerze. Podstaw adres Tailscale swojego Pi. Porównaj odcisk
 klucza serwera z tym zapisanym w sieci lokalnej.
 
 ```sh
 ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@ADRES_TAILSCALE_PI
 ```
 
-[OpenSSH](https://man.openbsd.org/sshd_config) weryfikuje ten sam klucz przez
-Ethernet, Wi-Fi i Tailscale. Funkcja [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh)
-pozostaje wyłączona. Pi zachowuje lokalny DNS dla TrueNAS, nie przyjmuje
-dodatkowych tras i nie działa jako router ani węzeł wyjściowy. SSH pozostaje
-dostępne w sieci domowej. Nie musisz przekierowywać portów na routerze.
+Domyślnie [OpenSSH](https://man.openbsd.org/sshd_config) weryfikuje ten sam
+klucz w sieci lokalnej i na adresie Tailscale. Pi zachowuje lokalny DNS
+dla TrueNAS, nie przyjmuje dodatkowych tras i nie działa jako router ani
+węzeł wyjściowy.
+
+## Opcjonalne Tailscale SSH
+
+**Domyślnie wyłączone.** Po włączeniu [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh)
+usługa Tailscale obsługuje port 22 na swoim adresie IP. Reguły tailnetu
+określają, kto może się zalogować i na jakie konto. Uprawniona osoba
+może wejść **bez Twojego klucza OpenSSH**. Połączenia przez lokalny adres Pi
+nadal wymagają wybranego klucza roota. Zachowaj go na wypadek utraty dostępu.
+
+1. Sprawdź reguły sieci przed włączeniem funkcji. Ogranicz dostęp do TCP 22
+   i regułę SSH do zaufanych osób i tego urządzenia. Zezwól na konto `root`
+   tylko właściwemu administratorowi. Rozważ tryb `check` z ponownym
+   uwierzytelnieniem. Przełącznik nie zmienia reguł tailnetu.
+2. Zachowaj działającą sesję przez adres LAN. Po rejestracji wykonaj
+   poniższe polecenia na Pi w tej sesji.
+
+```sh
+tapofon-setup tailscale-ssh on
+tapofon-setup tailscale-ssh status
+```
+
+3. Na uprawnionym komputerze otwórz drugą sesję przez
+   `tailscale ssh root@ADRES_TAILSCALE_PI`. Oba serwery używają różnych
+   kluczy hosta. Każdą zmianę klucza sprawdź niezależnie. Polecenie
+   `status` pokazuje ustawienie na Pi. Dostęp sprawdzasz próbą połączenia.
+4. Przywróć OpenSSH na adresie Tailscale poleceniem
+   `tapofon-setup tailscale-ssh off` **przez LAN**. Sprawdź wcześniejsze
+   połączenie z kluczem. Zmiana może przerwać sesje przez tailnet. Usługa
+   tailscaled zachowuje ustawienie po restarcie. Ponowna rejestracja jest zbędna.
+
+Przy automatycznej rejestracji na pierwszym starcie dodaj `--tailscale-ssh`
+do polecenia kreatora z `--tailscale` albo `--tailscale-file`. Przy rejestracji
+przez SSH możesz użyć `tapofon-setup tailscale --ssh`. Przy wymianie oczekującego
+klucza wybierz tę opcję ponownie. Pi zapisuje go tymczasowo pod nazwą
+`auth-ssh.key` po włączeniu tej opcji lub `auth.key` domyślnie. Zasady usuwania
+są takie same.

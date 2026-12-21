@@ -3,6 +3,12 @@
 set -euo pipefail
 state=/var/lib/tapofon-local/tailscale
 key=$state/auth.key
+ssh=false
+if [[ -s $state/auth-ssh.key ]]; then
+  [[ ! -e $key ]] || { echo 'Conflicting Tailscale inputs.' >&2; exit 1; }
+  key=$state/auth-ssh.key
+  ssh=true
+fi
 [[ -s $key ]] || exit 0
 
 backend() {
@@ -15,7 +21,7 @@ backend() {
 case "$(backend)" in
   Running|NeedsMachineAuth) ;;
   NeedsLogin|Stopped)
-    timeout 28 tailscale up --timeout=23s --ssh=false --accept-dns=false \
+    timeout 28 tailscale up --timeout=23s --ssh="$ssh" --accept-dns=false \
       --accept-routes=false --auth-key="file:$key" >/dev/null 2>&1 || true
     ;;
   *) echo 'Waiting for the Tailscale daemon.' >&2; exit 1 ;;

@@ -55,7 +55,11 @@ if [[ -s $fat/tapofon.nmconnection ]]; then
   trap - EXIT
   rm "$fat/tapofon.nmconnection"
 fi
-if [[ -s $fat/tapofon.authkey ]]; then
+if [[ -f $fat/tapofon-ssh.authkey ]]; then
+  [[ ! -e $fat/tapofon.authkey ]] || { echo 'Conflicting Tailscale inputs.' >&2; exit 1; }
+  tapofon-setup tailscale --ssh --defer < "$fat/tapofon-ssh.authkey"
+  rm "$fat/tapofon-ssh.authkey"
+elif [[ -s $fat/tapofon.authkey ]]; then
   tapofon-setup tailscale --defer < "$fat/tapofon.authkey"
   rm "$fat/tapofon.authkey"
 fi

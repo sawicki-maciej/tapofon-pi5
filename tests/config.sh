@@ -63,7 +63,7 @@ ts=c["tailscale"]
 assert ts["enable"] and ts["disableTaildrop"] and not ts["openFirewall"]
 assert ts["authKeyFile"] is None
 assert ts["state"] == "/var/lib/tapofon-local/tailscale"
-assert ts["pending"] == ts["state"] + "/auth.key"
+assert ts["pending"] == ["|" + ts["state"] + "/" + key for key in ("auth.key", "auth-ssh.key")]
 assert ts["enroll"]["Restart"] == "on-failure" and ts["enroll"]["TimeoutStartSec"] == "45s"
 assert {"spi","audio","dialout"}.issubset(c["groups"])
 assert "audio" in c["mpdGroups"]
