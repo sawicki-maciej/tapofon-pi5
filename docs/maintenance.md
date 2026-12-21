@@ -29,8 +29,9 @@ Never paste an unredacted report into a public issue.
 
 | Symptom | Next check on the Pi |
 | --- | --- |
-| No SSH | Verify DHCP over Ethernet, `tapofon.pub` on FIRMWARE, correct private key and no .txt extension. The seed service preserves existing access. |
+| No SSH | Use [the network guide](access.md). Check DHCP and the selected private key. The first import removes tapofon.pub from FIRMWARE. |
 | Wi-Fi down | `nmcli device status`, `journalctl -b -u tapofon-seed -u NetworkManager` |
+| Tailscale pending | `journalctl -b -u tapofon-enroll`, `tailscale status`, `timedatectl` and device approval. Keep the output private. |
 | SPI node missing | `ls /dev/spidev*`, `grep -E 'spi0-1cs\|cs0_pin' /boot/firmware/config.txt`, `id tapofon` |
 | No firmware response | Power off. Check 3.3 V, ground, SPI mode switches, pin 29 and cable length. Test out of the case. |
 | No D12 PCM | `systemctl status bluetooth bluealsa`, `bluealsa-cli list-pcms`, `journalctl -b -u tapofon-connect`. Disconnect other sources. |
@@ -90,6 +91,12 @@ to a relative `nas/...` path. `speaker`, `share` and `panel` hold one validated
 value per file. `smb` holds plaintext credentials, mode 0600. The SD card is
 unencrypted. Never put this state, a Wi-Fi profile or SSH material into a flake.
 
+The optional `wifi-country` holds a two-letter code. The optional `tailscale/`
+directory (0700) enables the daemon. A pending `auth.key` (0600) is replaced
+by an empty `enrolled` marker on enrollment. Never clone pending credentials
+or the node state at `/var/lib/tailscale`. The client comes from locked
+nixpkgs (Tailscale 1.104.5, BSD-3-Clause).
+
 Keep a private encrypted backup of the card map, local setup, NetworkManager
 profiles, SSH keys and BlueZ pairing state before updates. Shut down cleanly
 and keep the working card intact during the first trial on another card.
@@ -138,7 +145,7 @@ procedures still require a physical rehearsal.
 ## Development
 
 On Debian or Ubuntu use Bash, GNU coreutils, OpenSSH, systemd-analyze, MPD,
-MPC, FFmpeg, bubblewrap, Python 3, ShellCheck, curl, tar and Rust with rustfmt
+MPC, FFmpeg, bubblewrap, Python 3.9+, jq, nmcli, ShellCheck, curl, tar and Rust with rustfmt
 and Clippy. CI uses Rust 1.100.1 for host checks. The Nix build uses Rust from
 the locked nixpkgs input. Linux user namespaces must permit bubblewrap.
 
@@ -151,6 +158,11 @@ nix flake check
 nix build --dry-run .#sdImage
 bash tests/config.sh
 ```
+
+For first boot run `python3 -I tests/access.py`. It stages disposable keys,
+uses a simulated tailnet backend and exercises the NetworkManager parser
+when installed. The native job requires nmcli, checks the effective OpenSSH
+configuration and verifies the helper file on the FAT partition.
 
 For a quick edit run `cargo test --locked`. The integration test isolates
 localhost, generates FLAC, MP3 and JPEG fixtures, simulates BlueALSA and

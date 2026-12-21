@@ -14,7 +14,7 @@ i pierścień postępu. Starszy panel zachowuje podstawowe funkcje. Pełny
 widok wymaga v2 na obu urządzeniach.
 
 **Pierwszy test na sprzęcie jest jeszcze przed nami.** Zacznij na stole, z
-Ethernetem, jednym małym albumem na NAS i nisko ustawioną głośnością D12.
+Wi-Fi lub Ethernetem, jednym małym albumem na NAS i nisko ustawioną głośnością D12.
 Odłóż montaż obudowy i podłączenie panelu do chwili, gdy karta uruchomi muzykę.
 Przygotuj Pi 5 z chłodzeniem i zasilaczem, microSD (w projekcie 64 GB), PN532
 z SPI 3,3 V, karty ISO 14443A, osobno zasilany D12 i zaufaną sieć domową.
@@ -62,32 +62,41 @@ Podstaw ścieżkę do własnego pliku. Drugi profil ma próg `cardRemovalMs`
 wynoszący 2500 ms zamiast domyślnych 1500 ms. SSH, sieć, głośnik i mapę kart
 skonfiguruj osobno na każdym urządzeniu. [Aktualizacje i serwis](docs/maintenance.md).
 
-## 2. Przygotuj kartę i logowanie
+## 2. Skonfiguruj SSH, Wi-Fi i Tailscale
 
-1. W Raspberry Pi Imager wybierz własny obraz `tapofon-rpi5.img`. Sprawdź
-   właściwą kartę. **Zapis usuwa jej poprzednią zawartość.** Pomiń personalizację
-   Raspberry Pi OS, poczekaj na weryfikację, wysuń kartę i włóż ją ponownie.
-2. Do głównego katalogu partycji FAT `FIRMWARE` skopiuj jeden **publiczny**
-   klucz SSH jako `tapofon.pub`. Klucz prywatny zostaje na komputerze.
-   Logowanie odbywa się tylko kluczem. Import zachowuje istniejący niepusty
-   plik authorized_keys. Na macOS z gotowym kluczem Ed25519 użyj polecenia
-   poniżej. Na Linuksie podstaw ścieżkę montowania FAT.
+W Raspberry Pi Imager wybierz własny obraz `tapofon-rpi5.img`. Sprawdź
+właściwą kartę. **Zapis usuwa jej poprzednią zawartość.** Pomiń personalizację
+Raspberry Pi OS, poczekaj na weryfikację, wysuń kartę i włóż ją ponownie.
+
+Na komputerze użyj Pythona 3.9+ i OpenSSH. Kreator działa lokalnie na świeżo
+zapisanej partycji FAT. Przykład dotyczy macOS. Na Linuksie zamień
+`/Volumes/FIRMWARE` na punkt montowania karty, często
+`/run/media/$USER/FIRMWARE`. Wybierz jeden klucz publiczny, do którego masz
+klucz prywatny. Klucz prywatny zostaje na komputerze.
 
 ```sh
-cp ~/.ssh/id_ed25519.pub /Volumes/FIRMWARE/tapofon.pub
+ssh-keygen -lf ~/.ssh/id_ed25519.pub
+python3 -I /Volumes/FIRMWARE/prepare.py ~/.ssh/id_ed25519.pub --wifi --tailscale
 ```
 
-W razie potrzeby utwórz osobną parę poleceniem
-`ssh-keygen -t ed25519 -f ~/.ssh/tapofon`, skopiuj jej plik **.pub**
-i do poleceń SSH dodaj `-i ~/.ssh/tapofon`.
+Porównaj odcisk klucza. Podaj dwuliterowy kod kraju użytkowania, nazwę sieci
+i hasło WPA2 Personal. W [konsoli Tailscale](https://login.tailscale.com/admin/settings/keys)
+utwórz **jednorazowy Auth key** z krótkim terminem ważności. Wyłącz Reusable
+i Ephemeral. Wklej go wyłącznie w ukrytym polu kreatora. Jeśli sieć wymaga
+zatwierdzania urządzeń, wybierz Pre-approved, o ile zasady sieci na to
+pozwalają, albo zatwierdź Pi po rejestracji.
 
-3. Na pierwsze uruchomienie podłącz Ethernet. Jeżeli potrzebujesz od razu
-   Wi-Fi, skopiuj [szablon](examples/tapofon.nmconnection.example) na FAT jako
-   `tapofon.nmconnection`. **Dopiero na karcie** wpisz SSID i hasło WPA2.
-   Zapisz jako zwykły tekst UTF-8 bez dodatkowego rozszerzenia. System instaluje
-   profil z prawami 0600 i usuwa kopię z FAT. Hasło jest na FAT jawne, a usunięcie
-   pliku nie gwarantuje wymazania danych.
-4. Odmontuj kartę, umieść ją w wyłączonym Pi i podłącz czytnik.
+- Pomiń `--wifi` dla Ethernetu z DHCP. Pomiń `--tailscale`, aby pozostawić Tailscale wyłączony.
+- Do automatyzacji zastąp `--tailscale` przez
+  `--tailscale-file /prywatny/katalog/urzadzenie.authkey`. Każdy Pi wymaga osobnego klucza.
+- **FAT nie ma szyfrowania.** Pilnuj karty. Aby uniknąć zapisu haseł i tokenu
+  na FAT, podaj tylko plik publiczny, podłącz Ethernet i dokończ przez SSH.
+- Bezpiecznie odmontuj kartę, umieść ją w wyłączonym Pi i podłącz czytnik.
+
+Dostęp SSH ma wyłącznie root z wybranym kluczem. Obraz nie zawiera klucza
+administratora. Przy pierwszym starcie bez prawidłowego klucza SSH pozostaje
+wyłączone. [Instrukcja połączeń i odzyskiwania dostępu](docs/access.pl.md)
+obejmuje też ręczne przygotowanie, weryfikację hosta i późniejszą zmianę Wi-Fi.
 
 ## 3. Podłącz PN532 i sprawdź karty
 
@@ -113,12 +122,12 @@ Jeśli zmieniłeś nazwę, podstaw swoją. Gdy mDNS nie działa, odszukaj adres
 w dzierżawach DHCP na routerze.
 
 ```sh
-ssh root@tapofon.local
+ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@tapofon.local
 ```
 
-Dalsze polecenia wykonuj **na Pi jako root**. Aby przejść na Wi-Fi, użyj
-`nmcli device wifi list` oraz `nmcli --ask device wifi connect "NAZWA_SIECI"`.
-Po odpięciu kabla sprawdź ponowne logowanie.
+Dalsze polecenia wykonuj **na Pi jako root**. Sprawdź `nmcli device status`
+i ewentualnie `tailscale status`. Do późniejszego dołączenia do Tailscale
+służy `tapofon-setup tailscale`.
 
 ```sh
 systemctl stop tapofon

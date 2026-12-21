@@ -12,7 +12,7 @@ M3U/M3U8 playlists, artwork and audiobook resume. Panel v2 shows the cover,
 title, artist, album, time, queue position and a progress ring. Older panels
 continue to work with basic status. Both devices need v2 for rich metadata.
 
-**First hardware trial pending.** Start on the bench with Ethernet, a small
+**First hardware trial pending.** Start on the bench with Wi-Fi or Ethernet, a small
 music folder, a low speaker volume and the case open. Keep the panel disconnected
 until you can hear one song selected by a card. You need a Pi 5 with cooling,
 its power supply, a microSD card (64 GB used for planning), a PN532 with 3.3 V
@@ -59,31 +59,41 @@ Substitute your file path to use your profiles. The second example uses
 `cardRemovalMs` of 2500 instead of the default 1500 ms. Provision SSH,
 network, speaker and card data separately. [Build details and updates](docs/maintenance.md).
 
-## 2. Prepare first access
+## 2. Configure SSH, Wi-Fi and Tailscale
 
-1. In Raspberry Pi Imager select **Use custom** and the decompressed
-   `tapofon-rpi5.img`. Double-check the target card. **Writing destroys its
-   previous contents.** Skip Raspberry Pi OS customisation, wait for verification,
-   eject and reinsert the microSD.
-2. Copy one **public** SSH key to the root of the FAT volume labelled
-   `FIRMWARE` as `tapofon.pub`. Only key-based administration is enabled.
-   Keep the private key on the computer. Existing nonempty authorized keys
-   on the Pi are preserved. For macOS with an existing Ed25519 key use the
-   following command. On Linux substitute your mounted FAT path.
+In Raspberry Pi Imager select **Use custom** and the decompressed
+`tapofon-rpi5.img`. Double-check the target card. **Writing destroys its
+previous contents.** Skip Raspberry Pi OS customisation, wait for verification,
+eject and reinsert the microSD.
+
+On the computer, use Python 3.9+ and OpenSSH to run the offline helper on
+the freshly written FAT volume. This example uses macOS. On Linux replace
+`/Volumes/FIRMWARE` with the actual mount point, often
+`/run/media/$USER/FIRMWARE`. Pick one public key whose private half you hold.
+The private key stays on your computer.
 
 ```sh
-cp ~/.ssh/id_ed25519.pub /Volumes/FIRMWARE/tapofon.pub
+ssh-keygen -lf ~/.ssh/id_ed25519.pub
+python3 -I /Volumes/FIRMWARE/prepare.py ~/.ssh/id_ed25519.pub --wifi --tailscale
 ```
 
-If needed, generate a separate key with `ssh-keygen -t ed25519 -f ~/.ssh/tapofon`,
-copy its **.pub** file instead and add `-i ~/.ssh/tapofon` to SSH commands.
+Check the fingerprint. Supply your two-letter country code, SSID and WPA2
+Personal passphrase. For Tailscale, create a **one-off, non-ephemeral**
+[auth key](https://login.tailscale.com/admin/settings/keys) with a short
+validity. Paste it only at the hidden prompt. If device approval is enabled,
+use a pre-approved key when permitted or approve the device later.
 
-3. Connect Ethernet for setup. For Wi-Fi only, copy [this example](examples/tapofon.nmconnection.example)
-   to FAT as `tapofon.nmconnection`. Fill in SSID and WPA2 passphrase **on
-   the card only**. Save plain UTF-8 without an extra extension. The seed service
-   installs the profile with mode 0600 and deletes the FAT copy. FAT is readable
-   before boot and deletion does not securely erase it.
-4. Eject the card, insert it into the unpowered Pi and wire the reader.
+- Omit `--wifi` for wired DHCP. Omit `--tailscale` to leave Tailscale off.
+- For unattended enrollment, replace `--tailscale` with
+  `--tailscale-file /private/path/device.authkey`. Use a fresh key per device.
+- **FAT is unencrypted.** Keep the card private. To avoid staging secrets on
+  FAT, supply just the public key and use Ethernet and SSH for the rest.
+- Eject the card safely, put it in the unpowered Pi, then connect the reader.
+
+Only root with the selected SSH key can sign in. The image contains no
+administrator key. A missing or invalid key on first boot leaves SSH off.
+[Network setup, headless enrollment and recovery](docs/access.md) covers
+manual preparation, host verification and changing Wi-Fi later.
 
 ## 3. Wire and test the PN532
 
@@ -110,12 +120,11 @@ Power on, wait a few minutes, then connect from your computer. Replace the
 hostname if customised. If mDNS fails, find the DHCP lease on your router.
 
 ```sh
-ssh root@tapofon.local
+ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 root@tapofon.local
 ```
 
-Run the rest **on the Pi as root**. To move from Ethernet to Wi-Fi use
-`nmcli device wifi list`, then `nmcli --ask device wifi connect "YOUR_SSID"`.
-Reconnect over Wi-Fi before removing the cable permanently.
+Run the rest **on the Pi as root**. Check `nmcli device status` and, if
+enrolled, `tailscale status`. Use `tapofon-setup tailscale` to join later.
 
 ```sh
 systemctl stop tapofon
