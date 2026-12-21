@@ -64,6 +64,7 @@ if [[ -n $TAPOFON_PRE ]]; then
   "$TAPOFON_PRE"
   [[ ! -e /run/mpd/state ]]
   grep -F 'bluealsa:DEV=00:00:5E:00:53:01,PROFILE=a2dp' /run/mpd/mpd.conf
+  grep -F '"44100:16:2"' /run/mpd/mpd.conf
   sed -E '/device[[:space:]]+"bluealsa:/d; s/type[[:space:]]+"alsa"/type "null"/' \
     /run/mpd/mpd.conf > /tmp/test.conf
   grep -F 'type "null"' /tmp/test.conf
