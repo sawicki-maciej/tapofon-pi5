@@ -68,7 +68,9 @@ in {
     wants = [ "bluetooth.service" ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
-      ExecStart = [ "" "${pkgs.bluez-alsa}/bin/bluealsa -p a2dp-source --keep-alive=3" ];
+      # Keep the link at 44.1 kHz, the format of the MPD output below.
+      # The daemon prefers 48 kHz otherwise.
+      ExecStart = [ "" "${pkgs.bluez-alsa}/bin/bluealsa -p a2dp-source --keep-alive=3 --a2dp-force-audio-cd" ];
       Restart = "on-failure";
       RestartSec = 4;
     };
@@ -88,6 +90,9 @@ in {
         type = "alsa";
         name = "Edifier D12";
         device = "bluealsa:DEV=00:00:00:00:00:00,PROFILE=a2dp";
+        # One format for every file. Opening the PCM at another rate makes
+        # BlueALSA renegotiate the link, which fails and removes the PCM.
+        format = "44100:16:2";
         mixer_type = "software";
       }];
     };

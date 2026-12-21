@@ -22,6 +22,16 @@ and the startup value in [pi.nix](../nix/pi.nix). Keep the tests and both
 READMEs in sync. The firmware only sends raw inputs and displays the actual
 MPD percentage.
 
+## Audio link and slow networks
+
+BlueALSA runs with `--a2dp-force-audio-cd` and the MPD output has the fixed
+format `44100:16:2`. The link and the player then agree on 44.1 kHz and MPD
+converts files in any other format. Change both values together in
+[pi.nix](../nix/pi.nix). Without the option BlueALSA 4.3.1 selects 48 kHz.
+Opening the PCM at another rate makes it renegotiate the link. With BlueZ
+5.86 and the D12 that failed and removed the PCM until the speaker was
+disconnected and connected again.
+
 ## Private diagnostics
 
 Run `tapofon-check` locally. Its output includes device and network details.
@@ -37,6 +47,7 @@ Never paste an unredacted report into a public issue.
 | No D12 PCM | `systemctl status bluetooth bluealsa`, `bluealsa-cli list-pcms`, `journalctl -b -u tapofon-connect`. Disconnect other sources. |
 | Empty share | `findmnt -M /srv/tapofon/nas`, `journalctl -b -u srv-tapofon-nas.mount`. Check SMB 3.1.1 and the read-only account, rerun `tapofon-setup`. |
 | Playback fails | `mpc outputs`, `mpc status`, `journalctl -b -u mpd -u tapofon`. Check the path in `mpc listall nas` and try one file. |
+| Output fails to open | `journalctl -b -u bluealsa`, then `bluealsa-cli info` with the PCM path. The link must report 44100 Hz. Restore a lost PCM with `bluetoothctl disconnect` and `connect`. |
 | No card playback | `systemctl status tapofon`. Stop it before `tapofon scan`, then start it again. Repair an invalid map before rebinding. |
 | Panel waiting | `ls -l /dev/serial/by-*/`, `journalctl -b -u tapofon-paneld`. Re-select the link after changing USB sockets. |
 | Cooling | Read `/sys/class/thermal/thermal_zone0/temp` in millidegrees Celsius during indexing and an hour of playback. Check kernel logs for throttling. |
