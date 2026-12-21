@@ -7,6 +7,8 @@ share=$(<"$base/share")
 [[ $share =~ ^//[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || exit 1
 out=$1
 unit=srv-tapofon-nas
+# Read in small requests. On a slow link one large read delays every other
+# request on the share for seconds, including the check of the playing file.
 cat > "$out/$unit.mount" <<EOF
 [Unit]
 Description=Tapofon TrueNAS
@@ -14,7 +16,7 @@ Description=Tapofon TrueNAS
 What=$share
 Where=/srv/tapofon/nas
 Type=cifs
-Options=ro,nosuid,nodev,noexec,_netdev,nofail,soft,echo_interval=5,credentials=$base/smb,vers=3.1.1,uid=mpd,gid=audio,forceuid,forcegid,dir_mode=0550,file_mode=0440,iocharset=utf8
+Options=ro,nosuid,nodev,noexec,_netdev,nofail,soft,echo_interval=5,rsize=65536,credentials=$base/smb,vers=3.1.1,uid=mpd,gid=audio,forceuid,forcegid,dir_mode=0550,file_mode=0440,iocharset=utf8
 TimeoutSec=12
 EOF
 cat > "$out/$unit.automount" <<EOF
