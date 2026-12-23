@@ -63,7 +63,8 @@ Na [panelu v2](https://github.com/sawicki-maciej/tapofon-panel/blob/main/README.
 pierścień pokazuje postęp bieżącego utworu. Czas dotyczy jednego pliku.
 Numer oznacza miejsce w kolejce. Po obrocie na chwilę pojawia się głośność.
 Starszy panel zachowuje sterowanie i tytuł z uproszczonymi literami. Po zmianie
-okładki w trakcie odtwarzania wybierz inny utwór i wróć do poprzedniego.
+okładki w trakcie odtwarzania wybierz muzykę z innego katalogu i wróć do
+poprzedniej.
 
 ## Playlisty lokalne
 

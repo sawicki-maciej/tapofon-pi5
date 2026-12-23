@@ -35,6 +35,13 @@ ffmpeg -nostdin -loglevel error -f lavfi -i 'sine=frequency=550:duration=45' \
   -metadata title="Żółty liść" -metadata artist="Ćma" -metadata album="Łąka" \
   -metadata:s:v comment="Cover (front)" -id3v2_version 3 "$t/music/nas/Embedded/01 - Intro.mp3"
 printf 'broken' > "$t/music/nas/Embedded/cover.jpg"
+ffmpeg -nostdin -loglevel error -f lavfi -i 'color=c=blue:s=64x64' -frames:v 1 -threads 1 "$t/blue.jpg"
+ffmpeg -nostdin -loglevel error -i "$t/music/nas/Łódź/01.flac" -i "$t/blue.jpg" -map 0 -map 1 \
+  -c copy -disposition:v attached_pic "$t/music/nas/Embedded/02.flac"
+# The kernel answers every read of this cover with EIO.
+mkdir "$t/music/nas/Fault"
+cp "$t/music/nas/Łódź/01.flac" "$t/music/nas/Fault/03.flac"
+ln -s /proc/self/mem "$t/music/nas/Fault/cover.jpg"
 echo '00:00:5E:00:53:01' > "$t/local/speaker"
 cat > "$t/bin/bluealsa-cli" <<'EOF'
 #!/bin/sh
@@ -90,8 +97,9 @@ for n in {1..50}; do
 done
 kill -0 "$pid"
 query 'update nas'
-for n in {1..50}; do
-  if [[ $(query listall) == *02.flac* ]]; then break; fi
+# MPD adds the files one by one. On a busy machine that takes a while.
+for n in {1..600}; do
+  state=$(query status) && [[ $state != *updating_db* ]] && break
   sleep .1
 done
 if [[ -n $TAPOFON_POST ]]; then

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import pty
 import select
+import socket
 import subprocess
 import time
 import zlib
@@ -11,7 +12,30 @@ import zlib
 master, slave = pty.openpty()
 link = Path("/dev/serial/by-id/test-panel")
 link.symlink_to(os.ttyname(slave))
-panel = subprocess.Popen(["tapofon", "panel"])
+# A slow share. The first read hangs until the knob has been tried, then it breaks
+# off and leaves a damaged picture. The first read of the MP3 breaks off too. A
+# track is still being read when its picture is there. Record every read and any
+# that overlap.
+slow = Path("/tmp/slow")
+slow.mkdir()
+(slow / "ffmpeg").write_text("""#!/bin/sh
+kill -0 "$(cat /tmp/slow/pid)" 2>/dev/null && echo overlap >> /tmp/slow/reads
+echo $$ > /tmp/slow/pid
+for arg; do [ "$before" != -i ] || file=$arg; before=$arg; done
+echo "${file#/srv/tapofon/nas/}" >> /tmp/slow/reads
+[ "$(wc -l < /tmp/slow/reads)" -gt 1 ] || {
+  until [ -e /tmp/slow/go ]; do sleep .1; done
+  head -c 32768 /dev/zero
+  exit 251
+}
+case $file in *.jpg) exec /tmp/bin/ffmpeg "$@";; esac
+[ "$(grep -c 'mp3$' /tmp/slow/reads)" != 1 ] || exit 251
+/tmp/bin/ffmpeg "$@" || exit
+exec sleep 30
+""")
+(slow / "ffmpeg").chmod(0o755)
+panel = subprocess.Popen(["tapofon", "panel"], stderr=(slow / "log").open("w"),
+                         env={**os.environ, "PATH": f"{slow}:{os.environ['PATH']}"})
 buffer = bytearray()
 
 
@@ -34,6 +58,20 @@ def receive(match, seconds=8):
         if match(data):
             return data
     raise AssertionError("timed out waiting for v2 record")
+
+
+def reads(seen=[0]):
+    """Files read since the last call."""
+    files = (slow / "reads").read_text().splitlines()[seen[0]:]
+    seen[0] += len(files)
+    return files
+
+
+def mpd(command):
+    with socket.create_connection(("127.0.0.1", 6600), 3) as s, s.makefile("rw") as f:
+        assert f.readline().startswith("OK MPD ")
+        print(command, file=f, flush=True)
+        assert f.readline() == "OK\n"
 
 
 def cover(title):
@@ -64,17 +102,46 @@ try:
     v1 = receive(lambda d: d.get("state") == "play")
     assert set(v1) == {"title", "state", "volume"}
     send(panel=2)
+    # The knob works while a cover is being read.
+    volume = receive(lambda d: "art" in d)["volume"]
+    send(step=1)
+    receive(lambda d: d.get("volume", 0) > volume)
+    send(step=-1)
+    receive(lambda d: d.get("volume") == volume)
+    (slow / "go").touch()
     s = cover("01.flac")
     assert s["track"] == 1 and s["count"] == 2 and s["duration"] == 25
-    subprocess.run(["tapofon", "play", "nas/Embedded/01 - Intro.mp3"], check=True)
+    assert reads() == ["Łódź/cover.jpg", "Łódź/01.flac", "Łódź/cover.jpg"]
+    # The same file serves the next track at once, without another read.
+    mpd("next")
+    for _ in range(2):
+        assert receive(lambda d: d.get("title") == "02.flac")["art"] == s["art"]
+    assert reads() == []
+    # ffmpeg reports a real read error, and the player tries again.
+    subprocess.run(["tapofon", "play", "nas/Fault"], check=True)
+    fault = []
+    deadline = time.monotonic() + 8
+    while fault.count("Fault/cover.jpg") < 2:
+        assert time.monotonic() < deadline, fault
+        assert receive(lambda d: d.get("title") == "03.flac")["art"] == ""
+        fault += reads()
+    receive(lambda d: d.get("title") == "03.flac")
+    receive(lambda d: d.get("title") == "03.flac")
+    subprocess.run(["tapofon", "play", "nas/Embedded"], check=True)
     s = cover("Żółty liść")
     assert s["artist"] == "Ćma" and s["album"] == "Łąka"
-    assert s["track"] == s["count"] == 1
+    assert s["track"] == 1 and s["count"] == 2
     send(click=True)
     paused = receive(lambda d: d.get("state") == "pause")
     assert paused["elapsed"] == receive(lambda d: d.get("state") == "pause")["elapsed"]
     send(click=True)
     receive(lambda d: d.get("state") == "play")
+    # An embedded picture serves only its own track.
+    mpd("next")
+    assert receive(lambda d: d.get("title") == "02.flac" and d.get("art"))["art"] != s["art"]
+    assert "overlap" not in reads()
+    # One line for each of the three tracks with a failed read.
+    assert (slow / "log").read_text().count("No answer for the cover.") == 3
     subprocess.run(["tapofon", "play", "nas/Audiobooki/Test/01.flac"], check=True)
     receive(lambda d: d.get("title") == "01.flac" and d.get("art") == "")
     send(cover=s["art"], row=0)
@@ -82,7 +149,9 @@ try:
 finally:
     panel.terminate()
     panel.wait(timeout=4)
+    print((slow / "log").read_text(), end="")
     link.unlink()
     os.close(master)
     os.close(slave)
-print("OK - v1/v2 negotiation, complete cover.jpg and ID3 transfers, Polish labels and fallback")
+print("OK - v1/v2 negotiation, complete cover.jpg and ID3 transfers, a late cover, one read"
+      " per folder, Polish labels and fallback")

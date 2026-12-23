@@ -63,7 +63,7 @@ With [panel v2](https://github.com/sawicki-maciej/tapofon-panel/blob/main/PROTOC
 the ring shows track progress. Times refer to the current file, and the
 counter is its position in the queue. Turning the knob shows volume briefly.
 Older panels retain basic controls and ASCII titles. If you replace art while
-a track is playing, select a different track and return to reload it.
+a track is playing, select music from another folder and return to reload it.
 
 ## Local playlists
 
