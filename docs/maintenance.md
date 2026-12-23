@@ -12,15 +12,17 @@ switch the D12 from AUX or turn on the speaker.
 
 The Pi owns volume and pause behaviour. At MPD startup the service sets 25%.
 For each serial read the Pi sums detents, clamps the net count to ten in
-either direction and applies two percentage points per step. The knob range
-is 0–65%. The player also caps the current MPD volume before starting a new
-selection. Direct MPD clients and the speaker have independent controls.
+either direction and applies two percentage points per step. The knob covers
+0–80% of the MPD volume, and the panel shows that range as 0–100%. The player
+also caps the current MPD volume before starting a new selection. Direct MPD
+clients and the speaker have independent controls. A higher volume set by such
+a client is shown as 100% until the next detent brings it back to 80%.
 An odd number of clicks toggles play and pause. Stopped playback stays silent.
 
 Tune `CAP`, `STEP_PERCENT` and `MAX_BATCH` in [music.rs](../src/music.rs)
 and the startup value in [pi.nix](../nix/pi.nix). Keep the tests and both
-READMEs in sync. The firmware only sends raw inputs and displays the actual
-MPD percentage.
+READMEs in sync. The firmware only sends raw inputs and displays the
+percentage it gets.
 
 ## Audio link and slow networks
 

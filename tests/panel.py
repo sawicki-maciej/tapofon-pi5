@@ -30,23 +30,24 @@ def receive(master, wanted):
     raise AssertionError(f"no snapshot matching {wanted}")
 
 
+# MPD plays at 25%, and 80% is the end of the knob range. The panel shows 31%, one detent later 34%.
 for cycle in range(2):
     master, slave = pty.openpty()
     link.symlink_to(os.ttyname(slave))
     panel = subprocess.Popen(["tapofon", "panel"])
     try:
-        receive(master, {"state": "play", "volume": 25, "title": "01.flac"})
+        receive(master, {"state": "play", "volume": 31, "title": "01.flac"})
         if cycle == 0:
             os.write(master, b'{"step":1}' + b" " * 300 + b'\n{"click":false}\n')
-            receive(master, {"volume": 25, "state": "play"})
+            receive(master, {"volume": 31, "state": "play"})
             os.write(master, b'{"step":')
             time.sleep(0.1)
             os.write(master, b'1}\n')
-            receive(master, {"volume": 27})
+            receive(master, {"volume": 34})
             os.write(master, b'{"click":true}\r\n')
             receive(master, {"state": "pause"})
             os.write(master, b'{"step":-1}\n{"click":true}\n')
-            receive(master, {"volume": 25, "state": "play"})
+            receive(master, {"volume": 31, "state": "play"})
         os.close(master)
         assert panel.wait(timeout=4) != 0
     finally:

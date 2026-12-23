@@ -227,8 +227,9 @@ Start the service again after using `scan`. Automatic startup requires a map.
 
 Now follow the [CrowPanel backup and installation guide](https://github.com/sawicki-maciej/tapofon-panel).
 Use `tapofon-setup panel` with its stable USB link. The separate
-`tapofon-paneld` service controls MPD. The knob moves by two points between
-0 and 65%, clicks pause or resume and stopped playback stays stopped.
+`tapofon-paneld` service controls MPD. Turning the knob by one detent moves the
+MPD volume by two points, up to 80%. The panel shows this range as 0–100%.
+A press pauses or resumes and stopped playback stays stopped.
 The limit applies to the knob. The D12 and direct MPD clients have their own
 controls.
 

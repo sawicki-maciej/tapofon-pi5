@@ -231,7 +231,8 @@ uruchom usługę. Automatyczny start wymaga pliku przypisań.
 
 Teraz wykonaj [kopię i instalację CrowPanelu](https://github.com/sawicki-maciej/tapofon-panel/blob/main/README.pl.md).
 Użyj `tapofon-setup panel` ze stabilną ścieżką USB. Osobna usługa
-`tapofon-paneld` steruje MPD. Obrót zmienia poziom o 2 punkty w zakresie 0–65%.
+`tapofon-paneld` steruje MPD. Obrót o jeden skok zmienia głośność MPD o 2 punkty,
+najwyżej do 80%. Panel pokazuje ten zakres jako 0–100%.
 Klik pauzuje lub wznawia. Przy zatrzymanej kolejce klik nie włącza muzyki.
 Limit pokrętła nie ogranicza fizycznego regulatora D12 ani bezpośrednich klientów MPD.
 
