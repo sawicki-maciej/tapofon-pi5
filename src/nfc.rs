@@ -203,56 +203,62 @@ struct Absence {
     reads: u32,
 }
 
+/// A card on the reader. `tag` is None for whatever lay there at the start.
+struct Resting {
+    tag: Option<String>,
+    absence: Option<Absence>,
+}
+
 pub struct Gate {
     delay: Duration,
-    armed: bool,
-    last: Option<String>,
-    absence: Option<Absence>,
+    resting: Vec<Resting>,
 }
 
 impl Gate {
     pub fn new(delay: Duration) -> Self {
         Self {
             delay,
-            armed: false,
-            last: None,
-            absence: None,
+            resting: vec![Resting {
+                tag: None,
+                absence: None,
+            }],
         }
     }
 
-    // Only successful empty polls count. A timer or a slow SPI transaction
-    // alone cannot re-arm a card. Startup uses the same confirmation window.
+    // Only successful polls count. A timer or a slow SPI transaction alone cannot
+    // remove a card. Startup uses the same confirmation window. The chip reports
+    // two cards in turn, so each card has its own window and starts only once.
     pub fn update(&mut self, card: Option<String>, now: Instant) -> Option<Event> {
-        match card {
-            None if self.armed && self.last.is_none() => None,
-            None => {
-                let gap = self.absence.get_or_insert(Absence {
-                    since: now,
-                    reads: 0,
-                });
-                gap.reads = gap.reads.saturating_add(1);
-                if gap.reads < MIN_EMPTY_READS || now.duration_since(gap.since) < self.delay {
-                    return None;
-                }
-                self.absence = None;
-                self.last = None;
-                self.armed = true;
-                Some(Event::Ready)
+        let (delay, before) = (self.delay, self.resting.len());
+        let mut known = false;
+        let mut gap = None;
+        self.resting.retain_mut(|resting| {
+            if card.is_some() && (resting.tag.is_none() || resting.tag == card) {
+                known = true;
+                gap = resting.absence.take().filter(|_| resting.tag.is_some());
+                return true;
             }
-            Some(tag) => {
-                let gap = self.absence.take();
-                if !self.armed {
-                    return None;
-                }
-                if self.last.as_ref() == Some(&tag) {
-                    return gap.map(|gap| Event::Gap {
-                        reads: gap.reads,
-                        elapsed: now.duration_since(gap.since),
-                    });
-                }
-                self.last = Some(tag.clone());
+            let absence = resting.absence.get_or_insert(Absence {
+                since: now,
+                reads: 0,
+            });
+            absence.reads = absence.reads.saturating_add(1);
+            absence.reads < MIN_EMPTY_READS || now.duration_since(absence.since) < delay
+        });
+        match card {
+            None if before > 0 && self.resting.is_empty() => Some(Event::Ready),
+            Some(tag) if !known => {
+                self.resting.push(Resting {
+                    tag: Some(tag.clone()),
+                    absence: None,
+                });
                 Some(Event::Selected(tag))
             }
+            Some(_) if self.resting.len() == 1 => gap.map(|gap| Event::Gap {
+                reads: gap.reads,
+                elapsed: now.duration_since(gap.since),
+            }),
+            _ => None,
         }
     }
 }
@@ -485,6 +491,25 @@ mod tests {
             Some(Event::Selected("B".into()))
         );
         assert_eq!(poll(&mut g, start, 5700, "B"), None);
+    }
+
+    #[test]
+    fn two_cards_on_the_reader_start_once_each() {
+        let start = Instant::now();
+        let mut g = ready(start, 1500);
+        let mut polls = |from: u64, cards: [&str; 2]| -> Vec<(u64, Event)> {
+            (0..40)
+                .map(|i| (from + i * 100, cards[i as usize % 2]))
+                .filter_map(|(t, id)| Some((t, poll(&mut g, start, t, id)?)))
+                .collect()
+        };
+        let selected = |id: &str| Event::Selected(id.into());
+        assert_eq!(polls(2000, ["A", "A"]), [(2000, selected("A"))]);
+        assert_eq!(polls(6000, ["B", "A"]), [(6000, selected("B"))]);
+        // The first card leaves and comes back while the second one stays.
+        assert_eq!(polls(10_000, ["B", "B"]), []);
+        assert_eq!(polls(14_000, ["A", "B"]), [(14_000, selected("A"))]);
+        assert_eq!(polls(18_000, ["", ""]), [(19_500, Event::Ready)]);
     }
 
     #[test]
