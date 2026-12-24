@@ -107,8 +107,9 @@ impl<B: Bus> Chip<B> {
             "Unknown chip: {version:02X?}"
         );
         eprintln!("PN532 firmware {}.{}", version[1], version[2]);
-        // One passive activation attempt per request: empty field yields NbTg=0.
-        chip.command(0x32, &[0x05, 0xff, 0x01, 0x00])?;
+        // Two activation attempts per request, then an empty field yields NbTg=0.
+        // An ordinary card selected by the last request ignores the first one.
+        chip.command(0x32, &[0x05, 0xff, 0x01, 0x01])?;
         Ok(chip)
     }
     fn exchange(&mut self, lead: u16, mut tx: Vec<u8>) -> Result<Vec<u8>> {
@@ -357,9 +358,9 @@ mod tests {
     }
 
     #[test]
-    fn a_new_card_answers_the_first_request() {
+    fn a_resting_card_answers_every_request() {
         let mut chip = Chip::start(FakeChip::default()).unwrap();
-        for card in [true, false, true] {
+        for card in [true, true, true, false, true] {
             chip.bus.card = card;
             assert_eq!(chip.scan().unwrap().as_deref(), card.then_some("00112233"));
         }
