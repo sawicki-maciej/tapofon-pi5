@@ -224,9 +224,10 @@ systemctl status tapofon
 Przy ustawieniach domyślnych zostaw czytnik pusty przez około dwie sekundy
 przed pierwszym lub ponownym przyłożeniem. Krótkie przerwy odczytu są ignorowane.
 Po zabraniu muzyka gra dalej. Inna karta od razu zmienia wybór, także obok karty,
-która dalej leży na czytniku. Leżąca karta nie uruchomi się ponownie, dopóki jej
-nie zdejmiesz. Ponowne położenie tej samej po potwierdzonym zdjęciu zaczyna muzykę od początku. Audiobook
-wznawia się, gdy cała kolejka pochodzi z `Audiobooki/` lub `Audiobooks/` na udziale. Nieznana karta zachowuje kolejkę.
+która dalej leży na czytniku. Leżąca karta nie uruchomi się ponownie, dopóki
+czytnik ją widzi. Ponowne położenie tej samej po potwierdzonym zdjęciu zaczyna
+muzykę od początku. Audiobook wznawia się, gdy cała kolejka pochodzi
+z `Audiobooki/` lub `Audiobooks/` na udziale. Nieznana karta zachowuje kolejkę.
 Po zmianie przypisania wystarczy nowe przyłożenie. Po każdym `scan` ponownie
 uruchom usługę. Automatyczny start wymaga pliku przypisań.
 
