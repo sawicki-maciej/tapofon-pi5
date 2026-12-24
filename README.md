@@ -12,7 +12,8 @@ M3U/M3U8 playlists, artwork and audiobook resume. Panel v2 shows the cover,
 title, artist, album, time, queue position and a progress ring. Older panels
 continue to work with basic status. Both devices need v2 for rich metadata.
 
-**First hardware trial pending.** Start on the bench with Wi-Fi or Ethernet, a small
+**Tried on one Pi 5 so far.** What is still open is in the
+[bench record](docs/bench.md). Start on the bench with Wi-Fi or Ethernet, a small
 music folder, a low speaker volume and the case open. Keep the panel disconnected
 until you can hear one song selected by a card. You need a Pi 5 with cooling,
 its power supply, a microSD card (64 GB used for planning), a PN532 with 3.3 V

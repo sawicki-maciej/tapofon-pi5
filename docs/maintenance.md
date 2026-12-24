@@ -174,8 +174,9 @@ does not edit the project lock. Never pass a home directory as a flake input.
 If a switch breaks playback but SSH still works, run
 `nixos-rebuild switch --rollback`, then check the hostname, network,
 mount, cards and panel. If access is lost, power down and recover on the spare
-card. A generation rollback does not roll back state. Update and recovery
-procedures still require a physical rehearsal.
+card. A generation rollback does not roll back state. Updates in place worked on
+one device, see the [bench record](bench.md). Rollback and recovery still
+require a physical rehearsal.
 
 ## Development
 
