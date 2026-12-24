@@ -104,13 +104,15 @@ The checks of the panel are in the bench record of tapofon-panel.
   album a second time when the ordinary card is taken away. While both lie there, the reader
   finds only the ordinary one, so the removal interval of the other runs out. Seen in a
   simulation of the chip.
-- If the share does not answer while an album is paused, the periodic check stops the album,
-  and a press does not bring it back. Seen on the device on 2026-12-23.
+- If the share does not answer or the speaker is switched off while an album is paused, the
+  periodic check stops the album, and a press does not bring it back. Seen on the device on
+  2026-12-23 for the share, read from the source for the speaker.
 - An album that cannot be played gives no sign on the panel, because the protocol has no field
   for it. Read from the source.
 - If MPD needs more than two seconds for an answer, for example while it opens a file on a slow
   share, the turn, press or swipe of that moment is dropped. Read from the source. On the device
-  MPD was blocked for 3.8 seconds once, at a change of track.
+  the panel got no status for 3.8 seconds twice on 2026-12-23, at a change of track and at a
+  jump within a track. That fits one request that ran into the limit of two seconds.
 - Two swipes and a press while MPD opens a file are carried out as a pause and a swipe. The
   music then plays on, and another press stops it. Seen in a simulation.
 - In a folder without a `cover.jpg` the next track can wait up to ten seconds for its cover, if
@@ -120,5 +122,27 @@ The checks of the panel are in the bench record of tapofon-panel.
   minute late. Found in a review, not seen on the device.
 - While a panel is set up but unplugged, `tapofon-paneld` starts again about every four seconds
   and writes about 1.6 lines a second to the journal. The journal is limited to 64 MB, so older
-  entries are lost. Seen on the device. To use the player without its panel for longer, run
-  `systemctl stop tapofon-paneld`.
+  entries are lost. Seen on the device. To use the player without its panel, run
+  `systemctl stop tapofon-paneld` and delete `/var/lib/tapofon-local/panel`. Stopping alone
+  lasts only until the next restart. `tapofon-setup panel` with the link of the USB port sets the
+  panel up again.
+
+## Gaps in the tests
+
+A review put one fault at a time into a copy of `23aa8a8`, the state before #6 and #7, and ran
+the tests. They noticed two of fifteen. This has not been repeated since. Unnoticed were:
+
+- a selection that no longer checks whether a newer one has replaced it
+- a failed SPI read taken as an empty reader
+- an unknown card that clears the queue, and a lifted card that stops the music
+- bookmarks of another version that are used anyway
+- `tapofon bind` that drops the other cards or replaces a damaged map
+- `tapofon-paneld` ending when MPD does not answer
+- no limit of 12 seconds for the share, no second check of the speaker and no stop after a
+  timeout during a selection
+- the password of the share printed by `tapofon-setup` or by the mount generator
+
+Playing a track by its song id, which came with #7, has no test either. It needs a file that opens
+slowly. The program itself does all of this right as far as the reviews could tell. These are the
+places where a later change can break it unnoticed. The first point of
+[issue 1](https://github.com/sawicki-maciej/tapofon-pi5/issues/1) asks for most of these tests.
