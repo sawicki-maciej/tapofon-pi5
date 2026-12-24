@@ -58,7 +58,9 @@ Selections were made with `tapofon play`, because there was no card reader.
 |---|---|---|
 | Start with the reader | E | the program ends with `SAMConfiguration failed` |
 | Start after a reset of the chip, which then sleeps as after power-up | program of F | 320 of 320 |
-| Start after the plug was pulled | F, G | 2 of 2, the reader is ready 10.2 seconds after the kernel, nothing plays |
+| Start after the plug was pulled | F, G | 2 of 2, the reader is ready 10.2 seconds after the kernel |
+| The same with a card left on the reader | F | music 13 seconds after the reader was ready. The operator had been asked to lift the card and put it back, and reported no fault. It is not recorded whether the music waited for that |
+| The same, card not recorded | G | nothing played in the 42 minutes after the start |
 | One card still for 130 seconds | program of F | one selection, no read gap |
 | Eleven cards one after another | program of F | each selected once |
 | Five cards bound to albums | F | each started its album, and again after it was lifted. An unknown card changed nothing |
@@ -85,9 +87,11 @@ The checks of the panel are in the bench record of tapofon-panel.
 - Shutdown with the power button of the Pi, and whether the button can be reached in the
   closed case
 - The revision printed on the panel board
-- Sound while the 2.4 GHz band is busy. On G it broke up once for about ten minutes, while the
-  answers of the share took seconds. Wi-Fi and Bluetooth of the Pi share one radio. A network
-  cable and Wi-Fi on 5 GHz are not tried
+- Cold start with a card left on the reader for a minute. Nothing may play until it is lifted
+  and put back
+- Sound while the 2.4 GHz band is busy. It broke up for about five minutes on 2026-12-23 and
+  for about ten minutes on G on 2026-12-25, while the answers of the share took seconds. Wi-Fi
+  and Bluetooth of the Pi share one radio. A network cable and Wi-Fi on 5 GHz are not tried
 
 ## Known faults
 
