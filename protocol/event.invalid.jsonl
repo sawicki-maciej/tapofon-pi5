@@ -14,3 +14,9 @@
 {"cover":"1234abcd","row":-1}
 {"cover":"zzzzzzzz","row":0}
 {"panel":2,"row":0}
+{"swipe":0}
+{"swipe":2}
+{"swipe":true}
+{"swipe":"left"}
+{"swipe":1,"step":1}
+{"swipe":-1,"click":true}

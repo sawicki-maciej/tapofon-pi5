@@ -4,9 +4,10 @@
 
 Power on the D12 in Bluetooth mode and start the player with an empty reader.
 Place one known card. With default settings, lift it for about two seconds before choosing it again.
-Turn the knob to adjust volume and press once to pause or continue. After a
-network or speaker failure, restore connectivity and tap again. The Pi cannot
-switch the D12 from AUX or turn on the speaker.
+Turn the knob to adjust volume and press once to pause or continue. Swipe across
+the middle of the screen to the left for the next track and to the right for the
+previous one. After a network or speaker failure, restore connectivity and tap
+again. The Pi cannot switch the D12 from AUX or turn on the speaker.
 
 ## Player controls
 
@@ -17,7 +18,10 @@ either direction and applies two percentage points per step. The knob covers
 also caps the current MPD volume before starting a new selection. Direct MPD
 clients and the speaker have independent controls. A higher volume set by such
 a client is shown as 100% until the next detent brings it back to 80%.
-An odd number of clicks toggles play and pause. Stopped playback stays silent.
+An odd number of clicks toggles play and pause. Several swipes in one read are
+added up. The last track plays on, because MPD would stop after it. The first one
+starts again. A swipe during a pause starts the track it leads to. Stopped
+playback stays silent.
 
 Tune `CAP`, `STEP_PERCENT` and `MAX_BATCH` in [music.rs](../src/music.rs)
 and the startup value in [pi.nix](../nix/pi.nix). Keep the tests and both
@@ -206,7 +210,7 @@ uses sudo to create the network and mount namespaces, then setpriv to run
 the test as the unprivileged runner. Local tests use rootless bubblewrap.
 No household credentials or devices are used.
 
-[The panel repository](https://github.com/sawicki-maciej/tapofon-panel/blob/e6741468f3542b3226d19a115ec683a531cd9967/PROTOCOL.md)
+[The panel repository](https://github.com/sawicki-maciej/tapofon-panel/blob/fb3c851001cd6430535d8f63fe4f3b212ce6e724/PROTOCOL.md)
 owns protocol v2 and the v1 fallback. The files under protocol/ are a verbatim test snapshot.
 Update PANEL_COMMIT, that link and the fixtures together after an upstream change.
 The networked comparison is separate so Rust and Nix tests work offline after

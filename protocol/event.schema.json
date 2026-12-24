@@ -11,6 +11,12 @@
     "click": {
       "const": true
     },
+    "swipe": {
+      "enum": [
+        -1,
+        1
+      ]
+    },
     "panel": {
       "const": 2
     },
@@ -33,6 +39,11 @@
     {
       "required": [
         "click"
+      ]
+    },
+    {
+      "required": [
+        "swipe"
       ]
     },
     {

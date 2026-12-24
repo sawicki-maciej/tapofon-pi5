@@ -93,6 +93,7 @@ struct Observer {
     saved: Option<(usize, u64)>,
     near_end: bool,
     paused: bool,
+    ending: Option<usize>,
 }
 impl Observer {
     fn flush(&mut self, position: Option<(usize, u64)>) -> Result<()> {
@@ -105,7 +106,10 @@ impl Observer {
     fn finish(&mut self, natural: bool) -> Result<()> {
         if self.last.is_some() {
             self.flush(if natural { None } else { self.last })?;
-            self.last = None;
+            // After a stop the place still counts. A new queue is also stopped at first.
+            if natural {
+                self.last = None;
+            }
         }
         self.near_end = false;
         Ok(())
@@ -127,10 +131,23 @@ impl Observer {
             return Ok(());
         }
         let now = (pos.0, elapsed.as_secs());
-        self.near_end = pos.0 + 1 == self.files.len()
-            && s.duration.is_some_and(|d| {
-                !d.is_zero() && d.saturating_sub(elapsed) <= Duration::from_secs(2)
-            });
+        let ending = s
+            .duration
+            .is_some_and(|d| !d.is_zero() && d.saturating_sub(elapsed) <= Duration::from_secs(2));
+        self.near_end = pos.0 + 1 == self.files.len() && ending;
+        // A swipe can leave the place by mistake. The bookmark follows when the new track has
+        // played for a minute or to its end. Until then the card brings the old place back.
+        let by_itself = self
+            .ending
+            .is_some_and(|end| pos.0 == end + 1 || pos.0 == end && ending);
+        let jumped = !by_itself
+            && self
+                .last
+                .is_some_and(|(chapter, seconds)| chapter != pos.0 || now.1 < seconds);
+        self.ending = ending.then_some(pos.0);
+        if jumped && now.1 < 60 {
+            return Ok(());
+        }
         let paused = s.state == PlayState::Paused;
         let checkpoint = self
             .saved
@@ -164,6 +181,8 @@ pub async fn watch() -> Result<()> {
                 ..Observer::default()
             };
             if book(&files) {
+                state.last = load(Path::new(STORE), &files);
+                state.saved = state.last;
                 state.files = files;
             }
         }

@@ -237,6 +237,7 @@ Użyj `tapofon-setup panel` ze stabilną ścieżką USB. Osobna usługa
 `tapofon-paneld` steruje MPD. Obrót o jeden skok zmienia głośność MPD o 2 punkty,
 najwyżej do 80%. Panel pokazuje ten zakres jako 0–100%.
 Klik pauzuje lub wznawia. Przy zatrzymanej kolejce klik nie włącza muzyki.
+Przesunięcie palcem przez środek ekranu w lewo włącza następny utwór, w prawo poprzedni.
 Limit pokrętła nie ogranicza fizycznego regulatora D12 ani bezpośrednich klientów MPD.
 
 ## 7. Sprawdź przed montażem
