@@ -70,7 +70,7 @@ Never paste an unredacted report into a public issue.
 | Output fails to open | `journalctl -b -u bluealsa`, then `bluealsa-cli info` with the PCM path. The link must report 44100 Hz. Restore a lost PCM with `bluetoothctl disconnect` and `connect`. |
 | Music stops by itself | `journalctl -b -u tapofon-connect` names an unreachable file or two unanswered checks. Measure the read speed from the share where the player stands. |
 | No card playback | `systemctl status tapofon`. Stop it before `tapofon scan`, then start it again. Repair an invalid map before rebinding. |
-| Panel waiting | `ls -l /dev/serial/by-*/`, `journalctl -b -u tapofon-paneld`. Re-select the link after changing USB sockets. `MPD unavailable. Retrying.` means that MPD does not run or needed more than two seconds for an answer. After five seconds without an answer the panel waits, although the link is fine. |
+| Panel waiting | `ls -l /dev/serial/by-*/`, `journalctl -b -u tapofon-paneld`. Re-select the link after changing USB sockets. `MPD unavailable. Retrying.` stands for every failed request: MPD does not run, needs more than two seconds or refuses a command. After five seconds without an answer the panel waits, although the link is fine. |
 | Cooling | Read `/sys/class/thermal/thermal_zone0/temp` in millidegrees Celsius during indexing and an hour of playback. Check kernel logs for throttling. |
 
 ## Card removal and read gaps
@@ -164,7 +164,7 @@ nixos-rebuild test --flake "$src"
 
 `test` starts the new system until the next restart. Try a card, the knob, a press
 and a swipe. If something is wrong, restart the Pi, and the old system comes back.
-Otherwise keep the new one:
+Otherwise keep the new one, in the same session:
 
 ```sh
 nixos-rebuild switch --flake "$src"

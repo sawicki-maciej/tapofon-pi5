@@ -102,17 +102,19 @@ The checks of the panel are in the bench record of tapofon-panel.
   simulation of the chip.
 - If the share does not answer while an album is paused, the periodic check stops the album,
   and a press does not bring it back. Seen on the device on 2026-12-23.
-- An album that cannot be played gives no sign on the panel.
+- An album that cannot be played gives no sign on the panel, because the protocol has no field
+  for it. Read from the source.
 - If MPD needs more than two seconds for an answer, for example while it opens a file on a slow
-  share, the turn, press or swipe of that moment is dropped. MPD was blocked for 3.8 seconds
-  once on the device, at a change of track.
+  share, the turn, press or swipe of that moment is dropped. Read from the source. On the device
+  MPD was blocked for 3.8 seconds once, at a change of track.
 - Two swipes and a press while MPD opens a file are carried out as a pause and a swipe. The
-  music then plays on, and another press stops it.
+  music then plays on, and another press stops it. Seen in a simulation.
 - In a folder without a `cover.jpg` the next track can wait up to ten seconds for its cover, if
-  the picture of the track before is still being read.
+  the picture of the track before is still being read. Found in a review, not seen on the
+  device.
 - After a restart of `tapofon-bookmarks` at a change of chapter the bookmark can follow up to a
-  minute late.
+  minute late. Found in a review, not seen on the device.
 - While a panel is set up but unplugged, `tapofon-paneld` starts again about every four seconds
   and writes about 1.6 lines a second to the journal. The journal is limited to 64 MB, so older
-  entries are lost. To use the player without its panel for longer, run
+  entries are lost. Seen on the device. To use the player without its panel for longer, run
   `systemctl stop tapofon-paneld`.
