@@ -93,7 +93,8 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
     let mut last: Option<Instant> = None;
     let mut rich = false;
     let mut art = crate::cover::Cache::default();
-    // Input from the time without this program waits in the panel. It ends with the first silence.
+    // Input from the time without this program waits in the panel. It ends with the first silence,
+    // even in the middle of a record.
     let mut fresh = false;
     loop {
         let (mut steps, mut click, mut swipes) = (0i16, false, 0i16);
@@ -120,7 +121,12 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
                 }
                 reader.consume(size);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => fresh = true,
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                if !fresh {
+                    lines = Lines::default();
+                    fresh = true;
+                }
+            }
             Err(e) => return Err(e.into()),
         }
         let input = click || steps != 0 || swipes != 0;
