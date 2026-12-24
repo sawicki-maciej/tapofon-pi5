@@ -62,6 +62,7 @@ Selections were made with `tapofon play`, because there was no card reader.
 ### Known faults
 
 - The speaker can be connected without its audio link. The periodic check only connects it
-  and does not repair that. Seen once on the device on 2026-12-21.
+  and does not repair that. Seen on the device on 2026-12-21, after a failed change of the
+  sample rate and after a restart of BlueALSA.
 - If the program is stopped while it loads an album, the tracks loaded so far stay in the
   queue of MPD and can start later without a card. Seen in a simulation.
