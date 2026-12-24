@@ -74,7 +74,7 @@ The checks of the panel are in the bench record of tapofon-panel.
 
 - Two cards together on the reader, a retry after a lost share, reading through the printed
   wall, phones and bank cards
-- An audiobook with a card
+- The merged version of #7 (`0830db1`) on the device, and with it an audiobook with a card
 - Speaker off for half a minute while an album plays
 - A whole album where the player will stand
 - An idle night with the panel connected
@@ -82,7 +82,12 @@ The checks of the panel are in the bench record of tapofon-panel.
 - The checks above again after two idle hours and on the next day
 - Interruptions shorter than the 15 seconds between two checks of the speaker and the share
 - Rollback of an update and recovery on a spare card
+- Shutdown with the power button of the Pi, and whether the button can be reached in the
+  closed case
 - The revision printed on the panel board
+- Sound while the 2.4 GHz band is busy. On G it broke up once for about ten minutes, while the
+  answers of the share took seconds. Wi-Fi and Bluetooth of the Pi share one radio. A network
+  cable and Wi-Fi on 5 GHz are not tried
 
 ## Known faults
 
@@ -91,3 +96,23 @@ The checks of the panel are in the bench record of tapofon-panel.
   sample rate and after a restart of BlueALSA.
 - If the program is stopped while it loads an album, the tracks loaded so far stay in the
   queue of MPD and can start later without a card. Seen in a simulation.
+- A phone, a bank card or another ISO 14443-4 card next to an ordinary card can start its
+  album a second time when the ordinary card is taken away. While both lie there, the reader
+  finds only the ordinary one, so the removal interval of the other runs out. Seen in a
+  simulation of the chip.
+- If the share does not answer while an album is paused, the periodic check stops the album,
+  and a press does not bring it back. Seen on the device on 2026-12-23.
+- An album that cannot be played gives no sign on the panel.
+- If MPD needs more than two seconds for an answer, for example while it opens a file on a slow
+  share, the turn, press or swipe of that moment is dropped. MPD was blocked for 3.8 seconds
+  once on the device, at a change of track.
+- Two swipes and a press while MPD opens a file are carried out as a pause and a swipe. The
+  music then plays on, and another press stops it.
+- In a folder without a `cover.jpg` the next track can wait up to ten seconds for its cover, if
+  the picture of the track before is still being read.
+- After a restart of `tapofon-bookmarks` at a change of chapter the bookmark can follow up to a
+  minute late.
+- While a panel is set up but unplugged, `tapofon-paneld` starts again about every four seconds
+  and writes about 1.6 lines a second to the journal. The journal is limited to 64 MB, so older
+  entries are lost. To use the player without its panel for longer, run
+  `systemctl stop tapofon-paneld`.
