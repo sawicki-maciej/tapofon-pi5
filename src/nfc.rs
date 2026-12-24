@@ -15,6 +15,9 @@ const WAKE_US: u16 = 5_000;
 /// command again, see UM0701-02 figure 29. A waking chip can lose the first one.
 const ACK_WAIT: Duration = Duration::from_millis(50);
 const TRIES: u32 = 5;
+/// One card needs at most 45 bytes. The Pi moves transfers over 64 bytes by DMA,
+/// where some kernels log a false warning at every poll.
+const REPLY: usize = 60;
 
 fn frame(code: u8, data: &[u8]) -> Vec<u8> {
     let len = (data.len() + 2) as u8;
@@ -141,7 +144,7 @@ impl<B: Bus> Chip<B> {
             // Select has to stay low from the pause to the end of the command.
             self.exchange(WAKE_US, tx.clone())?;
             if self.read_ready(ACK_WAIT, 6)?.as_deref() == Some(ACK) {
-                let reply = self.read_ready(WAIT, 96)?;
+                let reply = self.read_ready(WAIT, REPLY)?;
                 return parse(c, &reply.context("PN532 did not answer in 2 seconds")?);
             }
         }
@@ -305,6 +308,7 @@ mod tests {
 
     impl Bus for FakeChip {
         fn phase(&mut self, lead: u16, tx: &[u8], rx: &mut [u8]) -> std::io::Result<()> {
+            assert!(tx.len() <= 64, "This transfer would use DMA");
             let mut tx = tx.to_vec();
             reverse_wire_bits(&mut tx);
             // Each phase ends with select high. An early release or an early
