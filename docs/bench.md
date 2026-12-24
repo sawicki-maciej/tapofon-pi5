@@ -58,7 +58,9 @@ Selections were made with `tapofon play`, because there was no card reader.
 |---|---|---|
 | Start with the reader | E | the program ends with `SAMConfiguration failed` |
 | Start after a reset of the chip, which then sleeps as after power-up | program of F | 320 of 320 |
-| Start after the plug was pulled | F, G | 2 of 2, the reader is ready 10.2 seconds after the kernel, nothing plays |
+| Start after the plug was pulled | F, G | 2 of 2, the reader is ready 10.2 seconds after the kernel |
+| The same with a card left on the reader | F | music 13 seconds after the reader was ready. The operator had been asked to lift the card and put it back, and reported no fault. It is not recorded whether the music waited for that |
+| The same, card not recorded | G | nothing played in the 42 minutes after the start |
 | One card still for 130 seconds | program of F | one selection, no read gap |
 | Eleven cards one after another | program of F | each selected once |
 | Five cards bound to albums | F | each started its album, and again after it was lifted. An unknown card changed nothing |
@@ -74,7 +76,7 @@ The checks of the panel are in the bench record of tapofon-panel.
 
 - Two cards together on the reader, a retry after a lost share, reading through the printed
   wall, phones and bank cards
-- An audiobook with a card
+- The merged version of #7 (`0830db1`) on the device, and with it an audiobook with a card
 - Speaker off for half a minute while an album plays
 - A whole album where the player will stand
 - An idle night with the panel connected
@@ -82,7 +84,14 @@ The checks of the panel are in the bench record of tapofon-panel.
 - The checks above again after two idle hours and on the next day
 - Interruptions shorter than the 15 seconds between two checks of the speaker and the share
 - Rollback of an update and recovery on a spare card
+- Shutdown with the power button of the Pi, and whether the button can be reached in the
+  closed case
 - The revision printed on the panel board
+- Cold start with a card left on the reader for a minute. Nothing may play until it is lifted
+  and put back
+- Sound while the 2.4 GHz band is busy. It broke up for about five minutes on 2026-12-23 and
+  for about ten minutes on G on 2026-12-25, while the answers of the share took seconds. Wi-Fi
+  and Bluetooth of the Pi share one radio. A network cable and Wi-Fi on 5 GHz are not tried
 
 ## Known faults
 
@@ -91,3 +100,25 @@ The checks of the panel are in the bench record of tapofon-panel.
   sample rate and after a restart of BlueALSA.
 - If the program is stopped while it loads an album, the tracks loaded so far stay in the
   queue of MPD and can start later without a card. Seen in a simulation.
+- A phone, a bank card or another ISO 14443-4 card next to an ordinary card can start its
+  album a second time when the ordinary card is taken away. While both lie there, the reader
+  finds only the ordinary one, so the removal interval of the other runs out. Seen in a
+  simulation of the chip.
+- If the share does not answer while an album is paused, the periodic check stops the album,
+  and a press does not bring it back. Seen on the device on 2026-12-23.
+- An album that cannot be played gives no sign on the panel, because the protocol has no field
+  for it. Read from the source.
+- If MPD needs more than two seconds for an answer, for example while it opens a file on a slow
+  share, the turn, press or swipe of that moment is dropped. Read from the source. On the device
+  MPD was blocked for 3.8 seconds once, at a change of track.
+- Two swipes and a press while MPD opens a file are carried out as a pause and a swipe. The
+  music then plays on, and another press stops it. Seen in a simulation.
+- In a folder without a `cover.jpg` the next track can wait up to ten seconds for its cover, if
+  the picture of the track before is still being read. Found in a review, not seen on the
+  device.
+- After a restart of `tapofon-bookmarks` at a change of chapter the bookmark can follow up to a
+  minute late. Found in a review, not seen on the device.
+- While a panel is set up but unplugged, `tapofon-paneld` starts again about every four seconds
+  and writes about 1.6 lines a second to the journal. The journal is limited to 64 MB, so older
+  entries are lost. Seen on the device. To use the player without its panel for longer, run
+  `systemctl stop tapofon-paneld`.

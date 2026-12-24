@@ -232,7 +232,7 @@ impl Gate {
 
     // Only successful polls count. A timer or a slow SPI transaction alone cannot
     // remove a card. Startup uses the same confirmation window. The chip reports
-    // two cards in turn, so each card has its own window and starts only once.
+    // two ordinary cards in turn, so each has its own window and starts only once.
     pub fn update(&mut self, card: Option<String>, now: Instant) -> Option<Event> {
         let (delay, before) = (self.delay, self.resting.len());
         let mut known = false;
@@ -521,6 +521,26 @@ mod tests {
         assert_eq!(polls(10_000, ["B", "B"]), []);
         assert_eq!(polls(14_000, ["A", "B"]), [(14_000, selected("A"))]);
         assert_eq!(polls(18_000, ["", ""]), [(19_500, Event::Ready)]);
+    }
+
+    #[test]
+    fn a_card_keeps_its_window_while_another_one_is_read() {
+        let start = Instant::now();
+        let mut g = ready(start, 1500);
+        for (t, id) in [(2000, "A"), (2100, "B")] {
+            assert_eq!(poll(&mut g, start, t, id), Some(Event::Selected(id.into())));
+        }
+        for t in (2200..3600).step_by(100) {
+            assert_eq!(poll(&mut g, start, t, "B"), None);
+        }
+        assert_eq!(poll(&mut g, start, 3599, "A"), None);
+        for t in (3700..=5200).step_by(100) {
+            assert_eq!(poll(&mut g, start, t, "B"), None);
+        }
+        assert_eq!(
+            poll(&mut g, start, 5300, "A"),
+            Some(Event::Selected("A".into()))
+        );
     }
 
     #[test]

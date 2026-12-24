@@ -5,7 +5,7 @@
 Place an NFC card on the player to start a track or album. The PN532 reads
 its UID over SPI. A Rust service selects files from a read-only TrueNAS SMB
 share. MPD plays through BlueALSA to an Edifier D12 over Bluetooth A2DP.
-An optional USB CrowPanel controls volume and pause.
+An optional USB CrowPanel controls volume, pause and the change of tracks.
 
 [Prepare your library](docs/library.md) for individual tracks, folders, local
 M3U/M3U8 playlists, artwork and audiobook resume. Panel v2 shows the cover,
@@ -22,7 +22,8 @@ SPI, ISO 14443A cards, the separately powered speaker and a trusted LAN.
 ## 1. Get an SD image
 
 On a computer open [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
-Select a successful run on `main` that matches your device. Check the
+Select the newest successful run on `main` that matches your device. Images of
+`e9c3835` and older cannot wake the card reader after power-up. Check the
 artifact name before downloading. The image file inside each ZIP uses
 the same name, even for custom hosts. The artifact is named
 `tapofon-rpi5-<device>-<commit>`. Sign in to GitHub to download artifacts. They expire
@@ -115,6 +116,13 @@ signals at 3.3 V. IRQ and RST are unused.
 | MISO | 21 | GPIO9 |
 | SCK | 23 | GPIO11 |
 | SS / SSEL | **29** | **GPIO5** |
+
+The first player uses pins 17 (3.3 V) and 25 (ground) in place of 1 and 6. They
+carry the same signals, and all wires then sit in the row of odd pins. That row has
+no 5 V pin, so a connector moved by a few pins cannot bring 5 V to the module or to
+a GPIO. Five pins (31 to 39) stay free after the SS wire. If a film covers the mode
+switches, pull it off before you set them. With power on, the PWR LED of the module
+must light up. If it stays dark, disconnect the power and count the pins again.
 
 The `spi0-1cs` overlay moves CS0 to GPIO5. Leave physical pin 24 unused.
 The [driver](src/nfc.rs) uses mode 0, 500 kHz and software bit reversal for
