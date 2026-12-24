@@ -5,7 +5,7 @@
 Połóż kartę NFC, żeby włączyć album albo utwór. PN532 odczytuje UID przez SPI.
 Program w Ruście wybiera pliki na udziale SMB z TrueNAS. MPD wysyła dźwięk
 przez BlueALSA i Bluetooth A2DP do Edifiera D12. Opcjonalny CrowPanel służy
-do zmiany głośności i pauzy.
+do zmiany głośności, pauzy i zmiany utworów.
 
 [Przygotuj bibliotekę na TrueNAS](docs/library.pl.md). Znajdziesz tam
 przykłady folderów, playlist M3U/M3U8, okładek i wznawiania audiobooków.
@@ -23,8 +23,9 @@ z SPI 3,3 V, karty ISO 14443A, osobno zasilany D12 i zaufaną sieć domową.
 ## 1. Pobierz obraz
 
 Na komputerze otwórz [Actions → Tapofon SD](https://github.com/sawicki-maciej/tapofon-pi5/actions/workflows/image.yml).
-Zaloguj się do GitHuba, wybierz udany przebieg na `main` i sprawdź nazwę
-urządzenia w nazwie artefaktu. Plik obrazu wewnątrz ZIP ma identyczną nazwę
+Zaloguj się do GitHuba, wybierz najnowszy udany przebieg na `main` i sprawdź nazwę
+urządzenia w nazwie artefaktu. Obrazy `e9c3835` i starsze nie potrafią obudzić czytnika
+po włączeniu zasilania. Plik obrazu wewnątrz ZIP ma identyczną nazwę
 dla wszystkich profili. Pobierz artefakt
 `tapofon-rpi5-<urządzenie>-<commit>`. Po 14 dniach artefakt wygasa. Mając uprawnienia
 do zapisu, możesz wybrać **Run workflow**. Opcjonalnie podaj neutralną nazwę
@@ -118,6 +119,13 @@ IRQ i RST pozostają wolne.
 | MISO | 21 | GPIO9 |
 | SCK | 23 | GPIO11 |
 | SS / SSEL | **29** | **GPIO5** |
+
+W pierwszym egzemplarzu zasilanie i masa idą z pinów 17 (3,3 V) i 25 (masa) zamiast 1 i 6.
+Sygnały są te same, a wszystkie przewody są w rzędzie pinów nieparzystych. W tym rzędzie
+nie ma 5 V, więc wtyczka przesunięta o kilka pinów nie poda 5 V na moduł ani na GPIO.
+Za przewodem SS zostaje pięć wolnych pinów (31–39). Jeśli przełączniki trybu są zaklejone
+folią, zdejmij ją, zanim je ustawisz. Po włączeniu zasilania musi świecić dioda PWR modułu.
+Jeśli nie świeci, odłącz zasilanie i policz piny jeszcze raz.
 
 Nakładka `spi0-1cs` przenosi CS0 na GPIO5. Pozostaw fizyczny pin 24 wolny.
 Sterownik pracuje w trybie 0 przy 500 kHz i programowo odwraca kolejność bitów.
