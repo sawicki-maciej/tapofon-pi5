@@ -8,6 +8,18 @@ use std::time::{Duration, Instant};
 
 const ACK: &[u8] = &[0, 0, 255, 0, 255, 0];
 const WAIT: Duration = Duration::from_secs(2);
+/// After power-up the chip sleeps until select goes low. Its oscillator then
+/// needs up to 2 ms. See UM0701-02 §6.3.2.3, §6.3.4.1 and figure 49.
+const WAKE_US: u16 = 5_000;
+/// A waking chip can lose the first command. The driver then sends it again, as
+/// UM0701-02 §6.2.3 asks for the serial link after 15 ms without an ACK. For SPI
+/// the manual gives no rule.
+const ACK_WAIT: Duration = Duration::from_millis(50);
+const TRIES: u32 = 5;
+/// Enough for one card with an activation answer (ATS) of up to 35 bytes. The Pi
+/// moves transfers over 64 bytes by DMA, where some kernels log a false warning,
+/// about 120 lines a minute.
+const REPLY: usize = 60;
 
 fn frame(code: u8, data: &[u8]) -> Vec<u8> {
     let len = (data.len() + 2) as u8;
@@ -69,8 +81,84 @@ fn reverse_wire_bits(data: &mut [u8]) {
     }
 }
 
+/// One select phase: select goes low, `lead` microseconds pass, the bytes move.
+trait Bus {
+    fn phase(&mut self, lead: u16, tx: &[u8], rx: &mut [u8]) -> std::io::Result<()>;
+}
+
+impl Bus for Spidev {
+    fn phase(&mut self, lead: u16, tx: &[u8], rx: &mut [u8]) -> std::io::Result<()> {
+        let mut data = SpidevTransfer::read_write(tx, rx);
+        if lead == 0 {
+            return self.transfer(&mut data);
+        }
+        // One message, so select stays low between the pause and the bytes.
+        self.transfer_multiple(&mut [SpidevTransfer::delay(lead), data])
+    }
+}
+
+struct Chip<B> {
+    bus: B,
+}
+
+impl<B: Bus> Chip<B> {
+    fn start(bus: B) -> Result<Self> {
+        let mut chip = Self { bus };
+        chip.command(0x14, &[1, 0x14, 0])
+            .context("SAMConfiguration failed. Check SPI, CS on GPIO5 and 3.3 V power")?;
+        let version = chip.command(2, &[])?;
+        ensure!(
+            version.len() == 4 && version[0] == 0x32,
+            "Unknown chip: {version:02X?}"
+        );
+        eprintln!("PN532 firmware {}.{}", version[1], version[2]);
+        // Two activation attempts per request, then an empty field yields NbTg=0.
+        // An ordinary card selected by the last request ignores the first one.
+        chip.command(0x32, &[0x05, 0xff, 0x01, 0x01])?;
+        Ok(chip)
+    }
+    fn exchange(&mut self, lead: u16, mut tx: Vec<u8>) -> Result<Vec<u8>> {
+        // PN532 speaks LSB first. Keep the kernel in native MSB mode.
+        reverse_wire_bits(&mut tx);
+        let mut rx = vec![0u8; tx.len()];
+        self.bus.phase(lead, &tx, &mut rx)?;
+        reverse_wire_bits(&mut rx);
+        Ok(rx.into_iter().skip(1).collect())
+    }
+    fn read_ready(&mut self, wait: Duration, len: usize) -> Result<Option<Vec<u8>>> {
+        let start = Instant::now();
+        loop {
+            sleep(Duration::from_millis(5));
+            if self.exchange(0, vec![2, 0])?.first() == Some(&1) {
+                let mut tx = vec![0; len + 1];
+                tx[0] = 3;
+                return self.exchange(0, tx).map(Some);
+            }
+            if start.elapsed() >= wait {
+                return Ok(None);
+            }
+        }
+    }
+    fn command(&mut self, c: u8, args: &[u8]) -> Result<Vec<u8>> {
+        let mut tx = vec![1];
+        tx.extend(frame(c, args));
+        for _ in 0..TRIES {
+            // Select has to stay low from the pause to the end of the command.
+            self.exchange(WAKE_US, tx.clone())?;
+            if self.read_ready(ACK_WAIT, 6)?.as_deref() == Some(ACK) {
+                let reply = self.read_ready(WAIT, REPLY)?;
+                return parse(c, &reply.context("PN532 did not answer in 2 seconds")?);
+            }
+        }
+        bail!("PN532 did not acknowledge command {c:02X}")
+    }
+    fn scan(&mut self) -> Result<Option<String>> {
+        uid(&self.command(0x4a, &[1, 0])?)
+    }
+}
+
 pub struct Reader {
-    bus: Spidev,
+    chip: Chip<Spidev>,
     _lock: File,
 }
 impl Reader {
@@ -87,57 +175,13 @@ impl Reader {
                 .mode(SpiModeFlags::SPI_MODE_0)
                 .build(),
         )?;
-        let mut r = Self { bus, _lock: lock };
-        // Drive CS low for 10 ms after the wake-up byte.
-        let mut wake = SpidevTransfer::write(&[0u8]);
-        wake.delay_usecs = 10_000;
-        r.bus.transfer(&mut wake)?;
-        sleep(Duration::from_millis(20));
-        r.command(0x14, &[1, 0x14, 0])
-            .context("SAMConfiguration failed. Check SPI, CS on GPIO5 and 3.3 V power")?;
-        let version = r.command(2, &[])?;
-        ensure!(
-            version.len() == 4 && version[0] == 0x32,
-            "Unknown chip: {version:02X?}"
-        );
-        eprintln!("PN532 firmware {}.{}", version[1], version[2]);
-        // One passive activation attempt per request: empty field yields NbTg=0.
-        r.command(0x32, &[0x05, 0xff, 0x01, 0x00])?;
-        Ok(r)
-    }
-    fn exchange(&mut self, mut tx: Vec<u8>) -> Result<Vec<u8>> {
-        // PN532 speaks LSB first. Keep the kernel in native MSB mode.
-        reverse_wire_bits(&mut tx);
-        let mut rx = vec![0u8; tx.len()];
-        self.bus
-            .transfer(&mut SpidevTransfer::read_write(&tx, &mut rx))?;
-        reverse_wire_bits(&mut rx);
-        Ok(rx.into_iter().skip(1).collect())
-    }
-    fn read_ready(&mut self, len: usize) -> Result<Vec<u8>> {
-        let start = Instant::now();
-        while start.elapsed() < WAIT {
-            sleep(Duration::from_millis(5));
-            if self.exchange(vec![2, 0])?.first() == Some(&1) {
-                let mut tx = vec![0; len + 1];
-                tx[0] = 3;
-                return self.exchange(tx);
-            }
-        }
-        bail!("PN532 did not become ready in 2 seconds")
-    }
-    fn command(&mut self, c: u8, args: &[u8]) -> Result<Vec<u8>> {
-        let mut tx = vec![1];
-        tx.extend(frame(c, args));
-        self.exchange(tx)?;
-        ensure!(
-            self.read_ready(6)? == ACK,
-            "PN532 did not acknowledge command {c:02X}"
-        );
-        parse(c, &self.read_ready(96)?)
+        Ok(Self {
+            chip: Chip::start(bus)?,
+            _lock: lock,
+        })
     }
     pub fn scan(&mut self) -> Result<Option<String>> {
-        uid(&self.command(0x4a, &[1, 0])?)
+        self.chip.scan()
     }
 }
 
@@ -164,56 +208,62 @@ struct Absence {
     reads: u32,
 }
 
+/// A card on the reader. `tag` is None for whatever lay there at the start.
+struct Resting {
+    tag: Option<String>,
+    absence: Option<Absence>,
+}
+
 pub struct Gate {
     delay: Duration,
-    armed: bool,
-    last: Option<String>,
-    absence: Option<Absence>,
+    resting: Vec<Resting>,
 }
 
 impl Gate {
     pub fn new(delay: Duration) -> Self {
         Self {
             delay,
-            armed: false,
-            last: None,
-            absence: None,
+            resting: vec![Resting {
+                tag: None,
+                absence: None,
+            }],
         }
     }
 
-    // Only successful empty polls count. A timer or a slow SPI transaction
-    // alone cannot re-arm a card. Startup uses the same confirmation window.
+    // Only successful polls count. A timer or a slow SPI transaction alone cannot
+    // remove a card. Startup uses the same confirmation window. The chip reports
+    // two cards in turn, so each card has its own window and starts only once.
     pub fn update(&mut self, card: Option<String>, now: Instant) -> Option<Event> {
-        match card {
-            None if self.armed && self.last.is_none() => None,
-            None => {
-                let gap = self.absence.get_or_insert(Absence {
-                    since: now,
-                    reads: 0,
-                });
-                gap.reads = gap.reads.saturating_add(1);
-                if gap.reads < MIN_EMPTY_READS || now.duration_since(gap.since) < self.delay {
-                    return None;
-                }
-                self.absence = None;
-                self.last = None;
-                self.armed = true;
-                Some(Event::Ready)
+        let (delay, before) = (self.delay, self.resting.len());
+        let mut known = false;
+        let mut gap = None;
+        self.resting.retain_mut(|resting| {
+            if card.is_some() && (resting.tag.is_none() || resting.tag == card) {
+                known = true;
+                gap = resting.absence.take().filter(|_| resting.tag.is_some());
+                return true;
             }
-            Some(tag) => {
-                let gap = self.absence.take();
-                if !self.armed {
-                    return None;
-                }
-                if self.last.as_ref() == Some(&tag) {
-                    return gap.map(|gap| Event::Gap {
-                        reads: gap.reads,
-                        elapsed: now.duration_since(gap.since),
-                    });
-                }
-                self.last = Some(tag.clone());
+            let absence = resting.absence.get_or_insert(Absence {
+                since: now,
+                reads: 0,
+            });
+            absence.reads = absence.reads.saturating_add(1);
+            absence.reads < MIN_EMPTY_READS || now.duration_since(absence.since) < delay
+        });
+        match card {
+            None if before > 0 && self.resting.is_empty() => Some(Event::Ready),
+            Some(tag) if !known => {
+                self.resting.push(Resting {
+                    tag: Some(tag.clone()),
+                    absence: None,
+                });
                 Some(Event::Selected(tag))
             }
+            Some(_) if self.resting.len() == 1 => gap.map(|gap| Event::Gap {
+                reads: gap.reads,
+                elapsed: now.duration_since(gap.since),
+            }),
+            _ => None,
         }
     }
 }
@@ -221,6 +271,116 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// PN532 just after power-up. It speaks LSB first.
+    #[derive(Default)]
+    struct FakeChip {
+        awake: bool,
+        lost: u32,
+        nack: bool,
+        other_chip: bool,
+        attempts: u8,
+        card: bool,
+        selected: bool,
+        replies: Vec<Vec<u8>>,
+    }
+
+    impl FakeChip {
+        fn answer(&mut self, command: &[u8]) -> Vec<u8> {
+            match command {
+                [0x14, 1, 0x14, 0] => vec![],
+                [2] => vec![0x32 + u8::from(self.other_chip), 1, 6, 7],
+                [0x32, 5, _, _, retries] => {
+                    self.attempts = retries + 1;
+                    vec![]
+                }
+                [0x4a, 1, 0] => {
+                    // A selected card ignores the first attempt.
+                    self.selected = self.card && self.attempts > u8::from(self.selected);
+                    if self.selected {
+                        vec![1, 1, 0, 4, 8, 4, 0, 0x11, 0x22, 0x33]
+                    } else {
+                        vec![0]
+                    }
+                }
+                _ => panic!("Unexpected command {command:02X?}"),
+            }
+        }
+    }
+
+    impl Bus for FakeChip {
+        fn phase(&mut self, lead: u16, tx: &[u8], rx: &mut [u8]) -> std::io::Result<()> {
+            assert!(tx.len() <= 64, "This transfer would use DMA");
+            let mut tx = tx.to_vec();
+            reverse_wire_bits(&mut tx);
+            // Each phase ends with select high. An early release or an early
+            // first bit leaves a sleeping chip asleep.
+            self.awake |= lead >= 2_000 && tx[0] == 1 && tx[7] == 0x14;
+            match tx[0] {
+                _ if !self.awake => {}
+                1 if self.lost > 0 => {
+                    self.lost -= 1;
+                    self.awake = false;
+                }
+                1 => {
+                    let data = self.answer(&tx[7..tx.len() - 2]);
+                    // A reply is a frame with 0xd5 in place of 0xd4.
+                    let mut reply = frame(tx[7] + 1, &data);
+                    reply[5] += 1;
+                    reply[7 + data.len()] = reply[7 + data.len()].wrapping_sub(1);
+                    let nack: &[u8] = &[0, 0, 255, 255, 0, 0];
+                    let ack = if self.nack { nack } else { ACK };
+                    self.replies = vec![reply, ack.to_vec()];
+                }
+                2 => rx[1] = u8::from(!self.replies.is_empty()),
+                _ => {
+                    let reply = self.replies.pop().unwrap();
+                    rx[1..=reply.len()].copy_from_slice(&reply);
+                }
+            }
+            reverse_wire_bits(rx);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_chip_that_sleeps_after_power_up_is_woken() {
+        let mut chip = Chip::start(FakeChip::default()).unwrap();
+        assert_eq!(chip.scan().unwrap(), None);
+    }
+
+    #[test]
+    fn a_command_without_an_ack_is_sent_again() {
+        for (lost, starts) in [(TRIES - 1, true), (TRIES, false)] {
+            let bus = FakeChip {
+                lost,
+                ..FakeChip::default()
+            };
+            assert_eq!(Chip::start(bus).is_ok(), starts);
+        }
+    }
+
+    #[test]
+    fn another_chip_or_a_refused_command_stops_the_start() {
+        for nack in [true, false] {
+            let bus = FakeChip {
+                nack,
+                other_chip: !nack,
+                ..FakeChip::default()
+            };
+            assert!(Chip::start(bus).is_err());
+        }
+    }
+
+    #[test]
+    fn a_resting_card_answers_every_request() {
+        let mut chip = Chip::start(FakeChip::default()).unwrap();
+        for card in [true, true, true, false, true] {
+            chip.bus.card = card;
+            assert_eq!(chip.scan().unwrap().as_deref(), card.then_some("00112233"));
+        }
+    }
+
     #[test]
     fn get_firmware_request() {
         assert_eq!(frame(2, &[]), [0, 0, 255, 2, 254, 0xd4, 2, 0x2a, 0]);
@@ -233,6 +393,8 @@ mod tests {
         reply[8] = 2;
         assert!(parse(2, &reply).is_err());
         assert!(parse(2, &reply[..8]).is_err());
+        // The chip refuses a command with this error frame.
+        assert!(parse(2, &[0, 0, 255, 1, 255, 0x7f, 0x81, 0, 0]).is_err());
     }
     #[test]
     fn tags() {
@@ -340,6 +502,25 @@ mod tests {
             Some(Event::Selected("B".into()))
         );
         assert_eq!(poll(&mut g, start, 5700, "B"), None);
+    }
+
+    #[test]
+    fn two_cards_on_the_reader_start_once_each() {
+        let start = Instant::now();
+        let mut g = ready(start, 1500);
+        let mut polls = |from: u64, cards: [&str; 2]| -> Vec<(u64, Event)> {
+            (0..40)
+                .map(|i| (from + i * 100, cards[i as usize % 2]))
+                .filter_map(|(t, id)| Some((t, poll(&mut g, start, t, id)?)))
+                .collect()
+        };
+        let selected = |id: &str| Event::Selected(id.into());
+        assert_eq!(polls(2000, ["A", "A"]), [(2000, selected("A"))]);
+        assert_eq!(polls(6000, ["B", "A"]), [(6000, selected("B"))]);
+        // The first card leaves and comes back while the second one stays.
+        assert_eq!(polls(10_000, ["B", "B"]), []);
+        assert_eq!(polls(14_000, ["A", "B"]), [(14_000, selected("A"))]);
+        assert_eq!(polls(18_000, ["", ""]), [(19_500, Event::Ready)]);
     }
 
     #[test]
