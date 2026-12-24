@@ -93,6 +93,8 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
     let mut last: Option<Instant> = None;
     let mut rich = false;
     let mut art = crate::cover::Cache::default();
+    // Input from the time without this program waits in the panel. It ends with the first silence.
+    let mut fresh = false;
     loop {
         let (mut steps, mut click, mut swipes) = (0i16, false, 0i16);
         let mut request = None;
@@ -102,6 +104,7 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
                 let size = buf.len();
                 for &b in buf {
                     match lines.push(b) {
+                        Some(Event::Knob(..) | Event::Swipe(_)) if !fresh => (),
                         Some(Event::Knob(s, c)) => {
                             steps = steps.saturating_add(s);
                             click ^= c;
@@ -117,7 +120,7 @@ pub fn run(runtime: &tokio::runtime::Runtime) -> Result<()> {
                 }
                 reader.consume(size);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => (),
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => fresh = true,
             Err(e) => return Err(e.into()),
         }
         let input = click || steps != 0 || swipes != 0;

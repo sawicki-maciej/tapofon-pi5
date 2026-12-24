@@ -47,6 +47,8 @@ def mpd(command):
 for cycle in range(2):
     master, slave = pty.openpty()
     link.symlink_to(os.ttyname(slave))
+    # Input from before the start is never replayed.
+    os.write(master, b'{"step":5}\n{"click":true}\n{"swipe":-1}\n')
     panel = subprocess.Popen(["tapofon", "panel"])
     try:
         receive(master, {"state": "play", "volume": 31, "title": "01.flac"})
@@ -98,4 +100,4 @@ for cycle in range(2):
             panel.wait()
         os.close(slave)
         link.unlink()
-print("OK - USB status, malformed input, volume, pause, swipes, disconnect and reopen")
+print("OK - USB status, malformed and old input, volume, pause, swipes, disconnect and reopen")
