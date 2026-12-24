@@ -87,12 +87,13 @@ outages between polls can go undetected. Test actual disconnects before daily us
 
 See the [library guide](library.md). `tapofon-paneld` runs the pinned
 FFmpeg headless binary in a background worker. It accepts local JPEG files
-and attached pictures in MP3 and FLAC. Each attempt has a ten-second timeout.
-If the library does not answer, the service logs `No answer for the cover` once
-per track. It tries again after pauses of 2, 4, 8, 16 and from then on 32
-seconds while the track is selected. A `cover.jpg` stays in memory until playback
-stops or music from another folder is selected. The player and bookmark observer
-work without the panel.
+and attached pictures in MP3 and FLAC. Each attempt has a ten-second timeout. It
+ends early when playback stops or music from another folder is selected. If the
+library does not answer, the service logs `No answer for the cover` once per
+track. It tries again after pauses of 2, 4, 8, 16 and from then on 32 seconds
+while the track is selected. A `cover.jpg` stays in memory until playback stops
+or music from another folder is selected. The player and bookmark observer work
+without the panel.
 For an empty image, check file name case, permissions for user tapofon
 and the firmware version. No cover or media file is cached on the SD card.
 

@@ -4,7 +4,11 @@ use std::{
     io::{self, Read, Write},
     path::Path,
     process::{Child, ChildStdout, Command, ExitStatus, Stdio},
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError},
+        Arc,
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -15,12 +19,24 @@ const BATCH: usize = 4;
 const PIXEL_BYTES: usize = SIDE * ROW_BYTES;
 // For one attempt, cover.jpg and track together.
 const LIMIT: Duration = Duration::from_secs(10);
+// How long a stopped attempt or a finished decoder may go unnoticed.
+const POLL: Duration = Duration::from_millis(20);
 
 // EIO, EAGAIN, EBUSY, ENODEV from a failed automount, EREMCHG from a share that
 // the server took away, the network errors from ENETDOWN to EHOSTUNREACH, ESTALE
 // and EREMOTEIO. The file itself may be fine.
 fn no_answer(errno: i32) -> bool {
     matches!(errno, 5 | 11 | 16 | 19 | 78 | 100..=113 | 116 | 121)
+}
+
+struct Attempt {
+    end: Instant,
+    stop: Arc<AtomicBool>,
+}
+impl Attempt {
+    fn over(&self) -> bool {
+        self.stop.load(Ordering::Relaxed) || Instant::now() >= self.end
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,7 +55,7 @@ fn outcome(code: Option<i32>, pixels: Vec<u8>) -> Decoded {
         _ => Decoded::Unusable,
     }
 }
-fn read(pipe: ChildStdout, end: Instant) -> Option<Vec<u8>> {
+fn read(pipe: ChildStdout, attempt: &Attempt) -> Option<Vec<u8>> {
     // The thread leaves when the decoder is gone.
     let (send, pixels) = mpsc::channel();
     thread::Builder::new()
@@ -50,36 +66,41 @@ fn read(pipe: ChildStdout, end: Instant) -> Option<Vec<u8>> {
             let _ = send.send(data);
         })
         .ok()?;
-    let left = end.saturating_duration_since(Instant::now());
-    pixels.recv_timeout(left).ok()
+    loop {
+        match pixels.recv_timeout(POLL) {
+            Err(RecvTimeoutError::Timeout) if !attempt.over() => (),
+            answer => return answer.ok(),
+        }
+    }
 }
-fn ended(child: &mut Child, end: Instant) -> Option<ExitStatus> {
+fn ended(child: &mut Child, attempt: &Attempt) -> Option<ExitStatus> {
     loop {
         match child.try_wait() {
-            Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(20)),
+            Ok(None) if !attempt.over() => thread::sleep(POLL),
             status => return status.ok().flatten(),
         }
     }
 }
-fn run(decoder: &mut Command, track: bool, end: Instant) -> Decoded {
+fn run(decoder: &mut Command, track: bool, attempt: &Attempt) -> Decoded {
     let decoder = decoder.stdin(Stdio::null()).stdout(Stdio::piped());
     let Ok(mut child) = decoder.stderr(Stdio::null()).spawn() else {
         return Decoded::NoAnswer;
     };
-    let result = match child.stdout.take().and_then(|pipe| read(pipe, end)) {
+    let result = match child.stdout.take().and_then(|pipe| read(pipe, attempt)) {
         // ffmpeg would now read the whole track. Leave the link to the music.
         Some(pixels) if track && pixels.len() == PIXEL_BYTES => Decoded::Pixels(pixels),
         // Only the exit code tells whether a cover.jpg was read completely.
-        Some(pixels) => ended(&mut child, end)
+        Some(pixels) => ended(&mut child, attempt)
             .map_or(Decoded::NoAnswer, |status| outcome(status.code(), pixels)),
         None => Decoded::NoAnswer,
     };
     let _ = child.kill();
+    // Only a share that hangs in the kernel can delay this. Another decoder would hang too.
     let _ = child.wait();
     result
 }
-fn decode(source: &Path, demuxer: &str, end: Instant) -> Decoded {
-    if Instant::now() >= end {
+fn decode(source: &Path, demuxer: &str, attempt: &Attempt) -> Decoded {
+    if attempt.over() {
         return Decoded::NoAnswer;
     }
     // Limit both decoder time and its output. Force a local demuxer rather
@@ -119,7 +140,7 @@ fn decode(source: &Path, demuxer: &str, end: Instant) -> Decoded {
             "rgb565be",
             "pipe:1",
         ]);
-    run(&mut ffmpeg, demuxer != "mjpeg", end)
+    run(&mut ffmpeg, demuxer != "mjpeg", attempt)
 }
 
 enum Found {
@@ -129,20 +150,19 @@ enum Found {
     Nothing,
     NoAnswer,
 }
-fn thumbnail(track: &str) -> Found {
+fn thumbnail(track: &str, attempt: &Attempt) -> Found {
     if !music::valid(track) {
         return Found::Nothing;
     }
-    let end = Instant::now() + LIMIT;
     let audio = Path::new("/srv/tapofon").join(track);
-    let cover = decode(&audio.with_file_name("cover.jpg"), "mjpeg", end);
+    let cover = decode(&audio.with_file_name("cover.jpg"), "mjpeg", attempt);
     if let Decoded::Pixels(pixels) = cover {
         return Found::Folder(Image::new(pixels));
     }
     let extension = audio.extension().and_then(|e| e.to_str());
     let picture = match extension.map(str::to_ascii_lowercase).as_deref() {
-        Some("mp3") => decode(&audio, "mp3", end),
-        Some("flac") => decode(&audio, "flac", end),
+        Some("mp3") => decode(&audio, "mp3", attempt),
+        Some("flac") => decode(&audio, "flac", attempt),
         _ => Decoded::Unusable,
     };
     match picture {
@@ -254,43 +274,68 @@ impl Selection {
                 self.settled = true;
             }
             Found::Nothing if same => self.settled = true,
-            Found::NoAnswer => {
+            Found::NoAnswer if same => {
                 self.misses = self.misses.saturating_add(1);
                 self.retry = Some(now + Duration::from_secs(1 << self.misses.min(5)));
             }
-            // An embedded picture says nothing about the next track.
-            Found::Track(_) | Found::Nothing => (),
+            // Only a cover.jpg says something about the next track.
+            Found::Track(_) | Found::Nothing | Found::NoAnswer => (),
         }
+    }
+}
+
+struct Job {
+    track: String,
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<Found>,
+}
+impl Job {
+    fn start(track: &str, now: Instant) -> Option<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let attempt = Attempt {
+            end: now + LIMIT,
+            stop: Arc::clone(&stop),
+        };
+        let key = track.to_owned();
+        let thread = thread::Builder::new()
+            .name("cover".into())
+            .spawn(move || thumbnail(&key, &attempt))
+            .ok()?;
+        Some(Self {
+            track: track.to_owned(),
+            stop,
+            thread,
+        })
     }
 }
 
 #[derive(Default)]
 pub struct Cache {
-    job: Option<JoinHandle<(String, Found)>>,
+    job: Option<Job>,
     selection: Selection,
 }
 impl Cache {
     pub fn select(&mut self, track: Option<&str>) -> &str {
         let now = Instant::now();
         self.selection.change(track);
-        if self.job.as_ref().is_some_and(JoinHandle::is_finished) {
-            if let Some(Ok((key, result))) = self.job.take().map(JoinHandle::join) {
+        if let Some(job) = &self.job {
+            // Nobody needs this answer any more. Leave the link to the new album.
+            if track.map(folder) != Some(folder(&job.track)) {
+                job.stop.store(true, Ordering::Relaxed);
+            }
+        }
+        if let Some(job) = self.job.take_if(|job| job.thread.is_finished()) {
+            let stopped = job.stop.load(Ordering::Relaxed);
+            if let Some(result) = job.thread.join().ok().filter(|_| !stopped) {
                 let misses = self.selection.misses;
-                self.selection.found(&key, result, now);
+                self.selection.found(&job.track, result, now);
                 if misses == 0 && self.selection.misses == 1 {
                     eprintln!("No answer for the cover. Trying again.");
                 }
             }
         }
         if let Some(track) = self.selection.wanted(now).filter(|_| self.job.is_none()) {
-            let key = track.to_owned();
-            self.job = thread::Builder::new()
-                .name("cover".into())
-                .spawn(move || {
-                    let result = thumbnail(&key);
-                    (key, result)
-                })
-                .ok();
+            self.job = Job::start(track, now);
         }
         let image = self.selection.image.as_ref();
         image.map_or("", |image| image.id.as_str())
@@ -353,11 +398,11 @@ mod tests {
     fn the_decoder_stops_with_the_picture_or_at_the_limit() {
         let sh = |script: &str, track, limit| {
             let start = Instant::now();
-            let result = run(
-                Command::new("sh").args(["-c", script]),
-                track,
-                start + limit,
-            );
+            let attempt = Attempt {
+                end: start + limit,
+                stop: Arc::default(),
+            };
+            let result = run(Command::new("sh").args(["-c", script]), track, &attempt);
             assert!(start.elapsed() < LIMIT / 2, "{script}");
             result
         };
@@ -373,9 +418,27 @@ mod tests {
             assert_eq!(sh("exit 251", track, LIMIT), Decoded::NoAnswer);
             assert_eq!(sh("kill -SEGV $$", track, LIMIT), Decoded::Unusable);
         }
+        let start = Instant::now();
+        let attempt = Attempt {
+            end: start + LIMIT,
+            stop: Arc::default(),
+        };
         let mut missing = Command::new("/nonexistent/ffmpeg");
-        let end = Instant::now() + LIMIT;
-        assert_eq!(run(&mut missing, true, end), Decoded::NoAnswer);
+        assert_eq!(run(&mut missing, true, &attempt), Decoded::NoAnswer);
+        // Another album was selected.
+        thread::scope(|scope| {
+            for script in ["exec sleep 30", "head -c 32768 /dev/zero; exec sleep 30"] {
+                let mut decoder = Command::new("sh");
+                decoder.args(["-c", script]);
+                let attempt = &attempt;
+                scope.spawn(move || {
+                    assert_eq!(run(&mut decoder, false, attempt), Decoded::NoAnswer)
+                });
+            }
+            thread::sleep(short);
+            attempt.stop.store(true, Ordering::Relaxed);
+        });
+        assert!(start.elapsed() < LIMIT / 2);
     }
     #[test]
     fn one_cover_file_serves_its_folder() {
@@ -431,11 +494,43 @@ mod tests {
             time += pause;
             assert_eq!(s.wanted(at(time)), Some("nas/A/01.flac"));
         }
-        // The next track starts without the pause.
+        // The next track starts without the pause, also if the answer comes late.
         s.found("nas/A/01.flac", Found::NoAnswer, at(time));
         s.change(Some("nas/A/02.flac"));
         assert_eq!(s.wanted(at(time)), Some("nas/A/02.flac"));
+        s.found("nas/A/01.flac", Found::NoAnswer, at(time));
+        assert_eq!(s.wanted(at(time)), Some("nas/A/02.flac"));
         s.found("nas/A/02.flac", Found::Nothing, at(time));
         assert_eq!(s.wanted(at(time + 1000)), None);
+    }
+    #[test]
+    fn another_folder_stops_the_attempt() {
+        let (first, second) = (Some("nas/A/01.flac"), Some("nas/A/02.flac"));
+        for (between, stopped) in [(second, false), (Some("nas/B/01.flac"), true), (None, true)] {
+            let mut cache = Cache::default();
+            cache.selection.change(first);
+            let (end, hang) = mpsc::channel::<()>();
+            cache.job = Some(Job {
+                track: "nas/A/01.flac".into(),
+                stop: Arc::default(),
+                thread: thread::spawn(move || {
+                    let _ = hang.recv();
+                    Found::NoAnswer
+                }),
+            });
+            cache.select(between);
+            // One decoder at a time, also after a quick change back.
+            cache.select(first);
+            let job = cache.job.as_ref().unwrap();
+            assert_eq!(job.stop.load(Ordering::Relaxed), stopped);
+            drop(end);
+            while !cache.job.as_ref().unwrap().thread.is_finished() {
+                thread::sleep(POLL);
+            }
+            // The answer of a stopped attempt says nothing about the share.
+            cache.select(first);
+            assert_eq!(cache.selection.misses, u32::from(!stopped));
+            assert_eq!(cache.job.is_some(), stopped);
+        }
     }
 }

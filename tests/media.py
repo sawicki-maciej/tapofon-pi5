@@ -14,8 +14,8 @@ link = Path("/dev/serial/by-id/test-panel")
 link.symlink_to(os.ttyname(slave))
 # A slow share. The first read hangs until the knob has been tried, then it breaks
 # off and leaves a damaged picture. The first read of the MP3 breaks off too. A
-# track is still being read when its picture is there. Record every read and any
-# that overlap.
+# track is still being read when its picture is there. The read after /tmp/slow/hang
+# was made does not end by itself. Record every read and any that overlap.
 slow = Path("/tmp/slow")
 slow.mkdir()
 (slow / "ffmpeg").write_text("""#!/bin/sh
@@ -23,6 +23,7 @@ kill -0 "$(cat /tmp/slow/pid)" 2>/dev/null && echo overlap >> /tmp/slow/reads
 echo $$ > /tmp/slow/pid
 for arg; do [ "$before" != -i ] || file=$arg; before=$arg; done
 echo "${file#/srv/tapofon/nas/}" >> /tmp/slow/reads
+[ ! -e /tmp/slow/hang ] || { rm /tmp/slow/hang; exec sleep 30; }
 [ "$(wc -l < /tmp/slow/reads)" -gt 1 ] || {
   until [ -e /tmp/slow/go ]; do sleep .1; done
   head -c 32768 /dev/zero
@@ -139,7 +140,18 @@ try:
     # An embedded picture serves only its own track.
     mpd("next")
     assert receive(lambda d: d.get("title") == "02.flac" and d.get("art"))["art"] != s["art"]
-    assert "overlap" not in reads()
+    # The cover of another album does not wait for a read that hangs.
+    (slow / "hang").touch()
+    subprocess.run(["tapofon", "play", "nas/Łódź"], check=True)
+    files = reads()
+    deadline = time.monotonic() + 8
+    while files[-1:] != ["Łódź/cover.jpg"]:
+        assert time.monotonic() < deadline, files
+        receive(lambda d: True)
+        files += reads()
+    subprocess.run(["tapofon", "play", "nas/Embedded"], check=True)
+    assert receive(lambda d: d.get("title") == "Żółty liść" and d.get("art"), 5)["art"] == s["art"]
+    assert "overlap" not in fault + files + reads()
     # One line for each of the three tracks with a failed read.
     assert (slow / "log").read_text().count("No answer for the cover.") == 3
     subprocess.run(["tapofon", "play", "nas/Audiobooki/Test/01.flac"], check=True)
@@ -154,4 +166,4 @@ finally:
     os.close(master)
     os.close(slave)
 print("OK - v1/v2 negotiation, complete cover.jpg and ID3 transfers, a late cover, one read"
-      " per folder, Polish labels and fallback")
+      " per folder, a change of album during a read, Polish labels and fallback")
