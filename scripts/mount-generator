@@ -9,9 +9,12 @@ out=$1
 unit=srv-tapofon-nas
 # Read in small requests. On a slow link one large read delays every other
 # request on the share for seconds, including the check of the playing file.
+# Every access starts the mount. After five failures in ten seconds systemd would
+# switch the automount off until the next restart.
 cat > "$out/$unit.mount" <<EOF
 [Unit]
 Description=Tapofon TrueNAS
+StartLimitIntervalSec=0
 [Mount]
 What=$share
 Where=/srv/tapofon/nas
