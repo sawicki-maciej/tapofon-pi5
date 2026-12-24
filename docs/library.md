@@ -97,7 +97,9 @@ The separate `tapofon-bookmarks` service tracks the chapter and elapsed
 seconds even without a panel. It saves locally about every ten seconds,
 on chapter changes, pause, stop and queue changes. After a swipe it keeps the
 old place until the new chapter has played for a minute or to its end. Until
-then the card returns to the old place. An abrupt shutdown
+then the card returns to the old place. For chapters under a minute MPD must
+know the real length. An MP3 with a variable bitrate needs a header for that,
+and `ffmpeg -i in.mp3 -c copy out.mp3` adds it. An abrupt shutdown
 can lose recent seconds. A stop within the final two seconds of the last
 chapter without an MPD error counts as completion. The next selection then
 starts from the beginning. Restarting the device never initiates playback.

@@ -97,8 +97,10 @@ Usługa `tapofon-bookmarks` działa również bez panelu. Zapisuje rozdział
 i sekundę lokalnie na Pi co około 10 sekund, przy zmianie rozdziału, pauzie,
 zatrzymaniu i zmianie kolejki. Po przesunięciu palcem stare miejsce zostaje
 zapisane, dopóki nowy rozdział nie pogra minuty albo do końca. Do tego czasu
-karta wraca do starego miejsca. Nagła utrata zasilania może cofnąć ostatnich
-kilka sekund. Zatrzymanie w ostatnich dwóch sekundach ostatniego rozdziału
+karta wraca do starego miejsca. Przy rozdziałach krótszych niż minuta MPD musi
+znać ich prawdziwą długość. Plik MP3 o zmiennej przepływności potrzebuje do tego
+nagłówka, który doda `ffmpeg -i in.mp3 -c copy out.mp3`. Nagła utrata zasilania
+może cofnąć ostatnich kilka sekund. Zatrzymanie w ostatnich dwóch sekundach ostatniego rozdziału
 bez błędu MPD oznacza zakończenie książki. Następny wybór rozpocznie ją od
 początku. Restart Pi sam nie uruchamia odtwarzania.
 

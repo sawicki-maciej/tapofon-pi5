@@ -145,8 +145,15 @@ query status
 [[ $(query status) == *'state: play'* ]]
 [[ $(query status) == *'song: 1'* ]]
 [[ $(query status | awk '/^elapsed:/ {print int($2)}') -ge 10 ]]
+# A skip keeps the place, also when the service starts again in the new chapter.
 query 'play 0'
 sleep 2
+kill "$observer"
+wait "$observer" || true
+sleep 2
+tapofon bookmarks &
+observer=$!
+sleep 1
 tapofon play nas/Audiobooki/Test
 [[ $(query status) == *'song: 1'* ]]
 [[ $(query status | awk '/^elapsed:/ {print int($2)}') -ge 10 ]]
