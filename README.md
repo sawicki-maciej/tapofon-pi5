@@ -231,7 +231,8 @@ Use `tapofon-setup panel` with its stable USB link. The separate
 MPD volume by two points, up to 80%. The panel shows this range as 0–100%.
 A press pauses or resumes and stopped playback stays stopped.
 The limit applies to the knob. The D12 and direct MPD clients have their own
-controls.
+controls. A swipe across the middle of the screen to the left plays the next
+track, to the right the previous one.
 
 ## 7. Check before assembly
 
