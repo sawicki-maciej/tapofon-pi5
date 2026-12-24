@@ -11,12 +11,14 @@ const WAIT: Duration = Duration::from_secs(2);
 /// After power-up the chip sleeps until select goes low. Its oscillator then
 /// needs up to 2 ms. See UM0701-02 §6.3.2.3, §6.3.4.1 and figure 49.
 const WAKE_US: u16 = 5_000;
-/// The chip acknowledges within 15 ms. Without an ACK the host sends the same
-/// command again, see UM0701-02 figure 29. A waking chip can lose the first one.
+/// A waking chip can lose the first command. The driver then sends it again, as
+/// UM0701-02 §6.2.3 asks for the serial link after 15 ms without an ACK. For SPI
+/// the manual gives no rule.
 const ACK_WAIT: Duration = Duration::from_millis(50);
 const TRIES: u32 = 5;
-/// One card needs at most 45 bytes. The Pi moves transfers over 64 bytes by DMA,
-/// where some kernels log a false warning at every poll.
+/// Enough for one card with an activation answer (ATS) of up to 35 bytes. The Pi
+/// moves transfers over 64 bytes by DMA, where some kernels log a false warning,
+/// about 120 lines a minute.
 const REPLY: usize = 60;
 
 fn frame(code: u8, data: &[u8]) -> Vec<u8> {
@@ -316,7 +318,10 @@ mod tests {
             self.awake |= lead >= 2_000 && tx[0] == 1 && tx[7] == 0x14;
             match tx[0] {
                 _ if !self.awake => {}
-                1 if self.lost > 0 => self.lost -= 1,
+                1 if self.lost > 0 => {
+                    self.lost -= 1;
+                    self.awake = false;
+                }
                 1 => {
                     let data = self.answer(&tx[7..tx.len() - 2]);
                     // A reply is a frame with 0xd5 in place of 0xd4.
@@ -388,6 +393,8 @@ mod tests {
         reply[8] = 2;
         assert!(parse(2, &reply).is_err());
         assert!(parse(2, &reply[..8]).is_err());
+        // The chip refuses a command with this error frame.
+        assert!(parse(2, &[0, 0, 255, 1, 255, 0x7f, 0x81, 0, 0]).is_err());
     }
     #[test]
     fn tags() {

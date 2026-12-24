@@ -220,10 +220,10 @@ systemctl status tapofon
 With the defaults, leave the field empty for about two seconds before the
 first tap or a repeat. Short read gaps are ignored. Removal leaves the music
 playing. A different card switches immediately, even beside one that stays on
-the reader. The resting card does not start again while the reader still sees
-it. Re-tapping the same card after confirmed removal restarts ordinary music.
-Audiobooks resume when the entire queue is under `Audiobooki/` or `Audiobooks/`
-on the share.
+the reader. A card starts again only after the reader has not seen it for about
+two seconds, even if another one played in between. Re-tapping the same card
+after confirmed removal restarts ordinary music. Audiobooks resume when the
+entire queue is under `Audiobooki/` or `Audiobooks/` on the share.
 An unknown card leaves the queue alone. Rebinding updates the next tap.
 Start the service again after using `scan`. Automatic startup requires a map.
 

@@ -69,9 +69,11 @@ the removal of a card only after at least three consecutive successful polls
 without it, spanning `cardRemovalMs` from the first of them. The default is
 1500 ms. A positive read resets the interval. Each poll makes two attempts,
 because a resting card ignores the first one. The chip reports two cards in
-turn, so each card has its own interval and starts once. A different UID can
-select immediately once armed.
-A communication error restarts the reader with the initial gate closed.
+turn, so each card has its own interval and starts once. Any other UID can
+select immediately once armed. A card that returns within its interval stays
+silent, even if another one was selected in between.
+A command without an ACK is sent up to five times. After that, or on any other
+communication error, the reader restarts with the initial gate closed.
 
 Stop the service with `systemctl stop tapofon`, then use `tapofon scan`.
 Test a stationary covered card on the bench and inside the closed case.
