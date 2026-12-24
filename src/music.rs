@@ -7,7 +7,8 @@ use tokio::{
 };
 
 // Player policy. The USB wire format only carries individual raw detents.
-pub const CAP: u8 = 65;
+// The knob covers the MPD range up to CAP. The panel shows that as 0-100%.
+pub const CAP: u8 = 80;
 const STEP_PERCENT: i16 = 2;
 const MAX_BATCH: i16 = 10;
 pub const BASE: &str = "/var/lib/tapofon-local";
@@ -201,6 +202,11 @@ pub fn display_text(s: &str) -> String {
 pub fn delta(vol: u8, step: i16) -> u8 {
     (vol as i16 + step.clamp(-MAX_BATCH, MAX_BATCH) * STEP_PERCENT).clamp(0, CAP as i16) as u8
 }
+/// The volume as a share of the knob range. A direct MPD client can exceed the cap.
+fn shown(volume: u8) -> u8 {
+    let (volume, cap) = (u16::from(volume.min(CAP)), u16::from(CAP));
+    ((volume * 100 + cap / 2) / cap) as u8
+}
 pub struct Display {
     status: serde_json::Value,
     track: Option<String>,
@@ -246,12 +252,12 @@ pub async fn panel_command(step: i16, click: bool, rich: bool) -> Result<Display
             .unwrap_or_else(||t.url.rsplit('/').next().unwrap_or_default()));
         if !rich {
             return Ok::<_,anyhow::Error>(Display{
-                status:snapshot(state,s.volume,&display_text(title)),track:None});
+                status:snapshot(state,shown(s.volume),&display_text(title)),track:None});
         }
         let artist=song.and_then(|t|t.artists().first().or_else(||t.album_artists().first()))
             .map_or("",String::as_str);
         let status=serde_json::json!({
-            "v":2,"state":state,"volume":s.volume,
+            "v":2,"state":state,"volume":shown(s.volume),
             "title":label(title),"artist":label(artist),
             "album":label(song.and_then(|t|t.album()).unwrap_or("")),
             "elapsed":seconds(s.elapsed),"duration":seconds(s.duration.or_else(||song.and_then(|t|t.duration))),
@@ -319,10 +325,20 @@ mod tests {
     #[test]
     fn clamp() {
         assert_eq!(delta(0, -1), 0);
-        assert_eq!(delta(64, 1), 65);
+        assert_eq!(delta(79, 1), 80);
+        assert_eq!(delta(80, 1), 80);
         assert_eq!(delta(28, -2), 24);
         assert_eq!(delta(25, i16::MAX), 45);
         assert_eq!(delta(25, i16::MIN), 5);
         assert_eq!(display_text("Łódź – Zażółć"), "Lodz - Zazolc");
+    }
+    #[test]
+    fn the_panel_shows_the_knob_range() {
+        assert_eq!([0, 2, 40, 79, 80].map(shown), [0, 3, 50, 99, 100]);
+        // A direct MPD client went above the cap.
+        assert_eq!([81, 100, u8::MAX].map(shown), [100; 3]);
+        // Every detent moves the number, except beyond the ends.
+        assert!((0..CAP).all(|v| shown(delta(v, 1)) > shown(v)));
+        assert!((1..=CAP).all(|v| shown(delta(v, -1)) < shown(v)));
     }
 }

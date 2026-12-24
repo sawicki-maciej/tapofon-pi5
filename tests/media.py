@@ -90,7 +90,7 @@ def cover(title):
         if start == 0:
             # Controls still take priority while the image is in flight.
             send(step=1)
-            receive(lambda d: d.get("volume") == status["volume"] + 2)
+            receive(lambda d: d.get("volume") == status["volume"] + 3)
             send(step=-1)
             receive(lambda d: d.get("volume") == status["volume"])
     assert len(image) == 32768 and f"{zlib.crc32(image):08x}" == key
