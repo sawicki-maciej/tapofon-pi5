@@ -48,7 +48,8 @@ custom order.
 
 1. Put a square JPEG named exactly `cover.jpg` beside each track that should
    use it. One file serves the whole folder. Repeat it in disc subfolders.
-   A 600 × 600 or 1000 × 1000 image is a practical starting point.
+   A 600 × 600 or 1000 × 1000 image is a practical starting point. The Pi has
+   ten seconds to read it.
 2. If the file is absent or unreadable, the Pi tries the first embedded
    picture in MP3 (ID3 APIC) or FLAC. Embed a single front cover. Keep
    artwork local. The Pi centre-crops and scales it to 128 × 128 RGB565.
@@ -63,7 +64,7 @@ With [panel v2](https://github.com/sawicki-maciej/tapofon-panel/blob/main/PROTOC
 the ring shows track progress. Times refer to the current file, and the
 counter is its position in the queue. Turning the knob shows volume briefly.
 Older panels retain basic controls and ASCII titles. If you replace art while
-a track is playing, select a different track and return to reload it.
+a track is playing, select music from another folder and return to reload it.
 
 ## Local playlists
 

@@ -16,6 +16,7 @@ mount="$t/out/srv-tapofon-nas.mount"
 grep -Fxq 'What=//nas.example/Music' "$mount"
 grep -q '^Options=ro,nosuid,nodev,noexec,' "$mount"
 grep -q '^Options=.*,rsize=65536,' "$mount"
+grep -Fxq 'StartLimitIntervalSec=0' "$mount"
 ! grep -q 'example-only' "$mount" || exit 1
 [[ -f "$t/out/multi-user.target.wants/srv-tapofon-nas.automount" ]]
 if command -v systemd-analyze >/dev/null; then

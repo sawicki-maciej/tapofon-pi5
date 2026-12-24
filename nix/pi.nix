@@ -183,6 +183,8 @@ in {
       ExecStart = "${app}/bin/tapofon panel";
       Restart = "always";
       RestartSec = 4;
+      # A decoder that waits for the share must not hold up a restart.
+      KillMode = "mixed";
       PrivateTmp = true;
       NoNewPrivileges = true;
       ProtectHome = true;

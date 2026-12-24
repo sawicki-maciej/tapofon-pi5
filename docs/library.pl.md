@@ -49,6 +49,7 @@ w nim pliki audio. Aby zachować własną kolejność, przypisz samą playlistę
 1. Obok utworów umieść kwadratowy JPEG o dokładnej nazwie `cover.jpg`.
    Jeden plik wystarczy dla całego katalogu. Przy podziale na płyty włóż go
    do każdego podkatalogu z muzyką. Na początek polecamy 600 × 600 lub 1000 × 1000 px.
+   Pi ma dziesięć sekund na jego odczytanie.
 2. Jeśli zabraknie tego pliku albo odczyt zawiedzie, Pi spróbuje użyć pierwszego
    obrazu osadzonego w MP3 (ID3 APIC) lub FLAC. Osadź jedną przednią okładkę.
    Pi przycina obraz centralnie i tworzy miniaturę 128 × 128 RGB565. Gdy nie
@@ -63,7 +64,8 @@ Na [panelu v2](https://github.com/sawicki-maciej/tapofon-panel/blob/main/README.
 pierścień pokazuje postęp bieżącego utworu. Czas dotyczy jednego pliku.
 Numer oznacza miejsce w kolejce. Po obrocie na chwilę pojawia się głośność.
 Starszy panel zachowuje sterowanie i tytuł z uproszczonymi literami. Po zmianie
-okładki w trakcie odtwarzania wybierz inny utwór i wróć do poprzedniego.
+okładki w trakcie odtwarzania wybierz muzykę z innego katalogu i wróć do
+poprzedniej.
 
 ## Playlisty lokalne
 
