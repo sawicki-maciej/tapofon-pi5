@@ -48,7 +48,8 @@ custom order.
 
 1. Put a square JPEG named exactly `cover.jpg` beside each track that should
    use it. One file serves the whole folder. Repeat it in disc subfolders.
-   A 600 × 600 or 1000 × 1000 image is a practical starting point.
+   A 600 × 600 or 1000 × 1000 image is a practical starting point. The Pi has
+   ten seconds to read it.
 2. If the file is absent or unreadable, the Pi tries the first embedded
    picture in MP3 (ID3 APIC) or FLAC. Embed a single front cover. Keep
    artwork local. The Pi centre-crops and scales it to 128 × 128 RGB565.

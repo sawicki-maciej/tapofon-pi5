@@ -15,9 +15,13 @@ const BATCH: usize = 4;
 const PIXEL_BYTES: usize = SIDE * ROW_BYTES;
 // For one attempt, cover.jpg and track together.
 const LIMIT: Duration = Duration::from_secs(10);
-// EIO, EAGAIN, ECONNABORTED, ECONNRESET, ENOTCONN, ETIMEDOUT, EHOSTDOWN,
-// EHOSTUNREACH and ESTALE. The share did not answer, the file may be fine.
-const NO_ANSWER: [i32; 9] = [5, 11, 103, 104, 107, 110, 112, 113, 116];
+
+// EIO, EAGAIN, EBUSY, ENODEV from a failed automount, EREMCHG from a share that
+// the server took away, the network errors from ENETDOWN to EHOSTUNREACH, ESTALE
+// and EREMOTEIO. The file itself may be fine.
+fn no_answer(errno: i32) -> bool {
+    matches!(errno, 5 | 11 | 16 | 19 | 78 | 100..=113 | 116 | 121)
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum Decoded {
@@ -30,7 +34,7 @@ fn outcome(code: Option<i32>, pixels: Vec<u8>) -> Decoded {
     match code {
         // With -xerror, ffmpeg exits with the negated errno of a failed read.
         // In the tag of a track it only reports invalid data or no picture.
-        Some(code) if NO_ANSWER.contains(&(256 - code)) => Decoded::NoAnswer,
+        Some(code) if no_answer(256 - code) => Decoded::NoAnswer,
         _ if pixels.len() == PIXEL_BYTES => Decoded::Pixels(pixels),
         _ => Decoded::Unusable,
     }
@@ -143,7 +147,7 @@ fn thumbnail(track: &str) -> Found {
     };
     match picture {
         Decoded::Pixels(pixels) => Found::Track(Image::new(pixels)),
-        // Final only if both files gave an answer.
+        // Final, unless the share failed. A failure in the tag of a track goes unnoticed.
         Decoded::Unusable if cover == Decoded::Unusable => Found::Nothing,
         _ => Found::NoAnswer,
     }
@@ -339,7 +343,9 @@ mod tests {
             assert_eq!(outcome(code, full.clone()), Decoded::Pixels(full.clone()));
         }
         // A picture is damaged if the share failed while it was read.
-        for code in [251, 245, 153, 152, 149, 146, 144, 143, 140] {
+        for code in [
+            251, 245, 240, 237, 178, 156, 155, 153, 152, 149, 146, 145, 144, 143, 140, 135,
+        ] {
             assert_eq!(outcome(Some(code), full.clone()), Decoded::NoAnswer);
         }
     }
