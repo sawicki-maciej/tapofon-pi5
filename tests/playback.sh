@@ -145,6 +145,11 @@ query status
 [[ $(query status) == *'state: play'* ]]
 [[ $(query status) == *'song: 1'* ]]
 [[ $(query status | awk '/^elapsed:/ {print int($2)}') -ge 10 ]]
+query 'play 0'
+sleep 2
+tapofon play nas/Audiobooki/Test
+[[ $(query status) == *'song: 1'* ]]
+[[ $(query status | awk '/^elapsed:/ {print int($2)}') -ge 10 ]]
 query 'seek 1 23'
 sleep 4
 [[ $(query status) == *'state: stop'* ]]
@@ -152,7 +157,7 @@ tapofon play nas/Audiobooki/Test
 [[ $(query status) == *'song: 0'* ]]
 kill "$observer"
 wait "$observer" || true
-echo 'OK - independent audiobook observer, chapter, seek, pause and natural end'
+echo 'OK - independent audiobook observer, chapter, seek, pause, skip and natural end'
 query 'stop'
 echo 'OK - MPD, file, sorted album, missing speaker, empty library and bad paths'
 EOF

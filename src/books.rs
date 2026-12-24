@@ -93,6 +93,8 @@ struct Observer {
     saved: Option<(usize, u64)>,
     near_end: bool,
     paused: bool,
+    ending: bool,
+    left: bool,
 }
 impl Observer {
     fn flush(&mut self, position: Option<(usize, u64)>) -> Result<()> {
@@ -127,10 +129,24 @@ impl Observer {
             return Ok(());
         }
         let now = (pos.0, elapsed.as_secs());
-        self.near_end = pos.0 + 1 == self.files.len()
-            && s.duration.is_some_and(|d| {
-                !d.is_zero() && d.saturating_sub(elapsed) <= Duration::from_secs(2)
-            });
+        let ending = s
+            .duration
+            .is_some_and(|d| !d.is_zero() && d.saturating_sub(elapsed) <= Duration::from_secs(2));
+        self.near_end = pos.0 + 1 == self.files.len() && ending;
+        // A swipe can leave the place by mistake. The bookmark follows when the new track has
+        // played for a minute or to its end. Until then the card brings the old place back.
+        let jumped = self.last.is_some_and(|(chapter, seconds)| {
+            if chapter == pos.0 {
+                now.1 < seconds
+            } else {
+                !self.ending
+            }
+        });
+        self.ending = ending;
+        self.left = jumped && (now.1 < 3 || self.left && now.1 < 60);
+        if self.left {
+            return Ok(());
+        }
         let paused = s.state == PlayState::Paused;
         let checkpoint = self
             .saved
@@ -164,6 +180,8 @@ pub async fn watch() -> Result<()> {
                 ..Observer::default()
             };
             if book(&files) {
+                state.last = load(Path::new(STORE), &files);
+                state.saved = state.last;
                 state.files = files;
             }
         }

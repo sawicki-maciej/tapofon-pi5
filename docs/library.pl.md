@@ -95,7 +95,9 @@ odtwarzanie włączone. Aby odłożyć książkę, wciśnij pauzę i odczekaj dw
 
 Usługa `tapofon-bookmarks` działa również bez panelu. Zapisuje rozdział
 i sekundę lokalnie na Pi co około 10 sekund, przy zmianie rozdziału, pauzie,
-zatrzymaniu i zmianie kolejki. Nagła utrata zasilania może cofnąć ostatnich
+zatrzymaniu i zmianie kolejki. Po przesunięciu palcem stare miejsce zostaje
+zapisane, dopóki nowy rozdział nie pogra minuty albo do końca. Do tego czasu
+karta wraca do starego miejsca. Nagła utrata zasilania może cofnąć ostatnich
 kilka sekund. Zatrzymanie w ostatnich dwóch sekundach ostatniego rozdziału
 bez błędu MPD oznacza zakończenie książki. Następny wybór rozpocznie ją od
 początku. Restart Pi sam nie uruchamia odtwarzania.
