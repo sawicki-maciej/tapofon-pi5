@@ -49,8 +49,8 @@ other requests on the share wait for it. At about 1.4 MB/s over Wi-Fi a
 behind 64 KiB reads, at the same transfer rate. The reconnect timer checks
 the playing file with a ten-second limit. It stops playback at once on an
 error, and after two checks in a row without an answer. It also runs during a
-pause. A paused album is then stopped, and a press does not bring it back. Place
-its card again.
+pause. If the share does not answer or the speaker is switched off, a paused
+album is stopped, and a press does not bring it back. Place its card again.
 
 ## Private diagnostics
 
