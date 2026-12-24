@@ -13,8 +13,8 @@ Panel v2 pokazuje okładkę, tytuł, wykonawcę, album, czas, pozycję w kolejce
 i pierścień postępu. Starszy panel zachowuje podstawowe funkcje. Pełny
 widok wymaga v2 na obu urządzeniach.
 
-**Na razie sprawdzone na jednym Pi 5, bez czytnika kart i obudowy.** Zobacz
-[wyniki prób](docs/bench.md). Zacznij na stole, z
+**Na razie sprawdzone na jednym Pi 5.** Wyniki i to, co zostało do sprawdzenia, są
+w [zapisie prób](docs/bench.md). Zacznij na stole, z
 Wi-Fi lub Ethernetem, jednym małym albumem na NAS i nisko ustawioną głośnością D12.
 Odłóż montaż obudowy i podłączenie panelu do chwili, gdy karta uruchomi muzykę.
 Przygotuj Pi 5 z chłodzeniem i zasilaczem, microSD (w projekcie 64 GB), PN532

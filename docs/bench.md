@@ -45,11 +45,36 @@ Selections were made with `tapofon play`, because there was no card reader.
 - Card gate, waiting taps, slow path checks and speaker loss: unit tests and
   `tests/scripts.sh`
 
-### Open
+## 2026-12-24: card reader and swipe
 
-- Everything with a card: left on the reader, present at a cold start, a retry after a
-  lost share, reading through the printed wall
-- A start from the plug with this system
+- Board: the same Pi with a PN532 V3 board on SPI, chip firmware 1.6. F on the open bench.
+  Power and ground on pins 17 and 25, which carry the same signals as 1 and 6.
+- F: `9fd1ef5` of #4 and `548888b` of #6, installed on the device with `nixos-rebuild`
+- G: `9fd1ef5`, `b505506` of #6 and a first version of #7, installed the same way
+
+### On the device
+
+| Check | System | Result |
+|---|---|---|
+| Start with the reader | E | the program ends with `SAMConfiguration failed` |
+| Start after a reset of the chip, which then sleeps as after power-up | program of F | 320 of 320 |
+| Start after the plug was pulled | F, G | 2 of 2, the reader is ready 10.2 seconds after the kernel, nothing plays |
+| One card still for 130 seconds | program of F | one selection, no read gap |
+| Eleven cards one after another | program of F | each selected once |
+| Five cards bound to albums | F | each started its album, and again after it was lifted. An unknown card changed nothing |
+| Kernel log with the shorter read of #6 | G | no SPI warning |
+| Swipes by hand in both directions | G | 17 of 18 changed the track once in the right direction. The panel missed one |
+| Swipe during a pause | G | the track it leads to plays |
+| Album started with a card | G | 10 tracks to the end, then silence |
+| 100 minutes with cards, panel and music | G | no service started again, 49 °C |
+
+The checks of the panel are in the bench record of tapofon-panel.
+
+## Open
+
+- Two cards together on the reader, a retry after a lost share, reading through the printed
+  wall, phones and bank cards
+- An audiobook with a card
 - Speaker off for half a minute while an album plays
 - A whole album where the player will stand
 - An idle night with the panel connected
@@ -59,7 +84,7 @@ Selections were made with `tapofon play`, because there was no card reader.
 - Rollback of an update and recovery on a spare card
 - The revision printed on the panel board
 
-### Known faults
+## Known faults
 
 - The speaker can be connected without its audio link. The periodic check only connects it
   and does not repair that. Seen on the device on 2026-12-21, after a failed change of the
