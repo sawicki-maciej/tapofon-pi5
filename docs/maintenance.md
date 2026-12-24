@@ -20,8 +20,8 @@ clients and the speaker have independent controls. A higher volume set by such
 a client is shown as 100% until the next detent brings it back to 80%.
 An odd number of clicks toggles play and pause. Several swipes in one read are
 added up. The last track plays on, because MPD would stop after it. The first one
-starts again. A swipe during a pause starts the music. Stopped playback stays
-silent.
+starts again. A swipe during a pause starts the track it leads to. Stopped
+playback stays silent.
 
 Tune `CAP`, `STEP_PERCENT` and `MAX_BATCH` in [music.rs](../src/music.rs)
 and the startup value in [pi.nix](../nix/pi.nix). Keep the tests and both

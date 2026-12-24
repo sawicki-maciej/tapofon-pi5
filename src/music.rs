@@ -148,9 +148,9 @@ async fn select(c: &Client, files: &[String], fresh: &impl Fn() -> bool) -> Resu
         }
         return Err(e);
     }
-    for song in old {
-        c.command(cmd::Delete::id(song.id)).await?;
-    }
+    // In one go, so that no swipe starts an old track in between.
+    let old: Vec<_> = old.iter().map(|song| cmd::Delete::id(song.id)).collect();
+    c.command_list(old).await?;
     sleep(Duration::from_millis(650)).await;
     let s = c.command(cmd::Status).await?;
     if let Some(msg) = s.error {
