@@ -207,6 +207,18 @@ fn shown(volume: u8) -> u8 {
     let (volume, cap) = (u16::from(volume.min(CAP)), u16::from(CAP));
     ((volume * 100 + cap / 2) / cap) as u8
 }
+/// The queue position after a swipe. The tracks follow the finger: from the right (-1) comes the
+/// next one, from the left the previous one. Before the first track is its beginning, and after
+/// the last one there is nothing, so it plays on.
+fn swiped(current: usize, count: usize, swipe: i16) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    let tracks = usize::from(swipe.unsigned_abs());
+    match swipe {
+        1.. => Some(current.saturating_sub(tracks)),
+        0 => None,
+        _ => (current < last).then(|| current.saturating_add(tracks).min(last)),
+    }
+}
 pub struct Display {
     status: serde_json::Value,
     track: Option<String>,
@@ -232,7 +244,7 @@ fn label(s: &str) -> String {
 fn seconds(d: Option<Duration>) -> u32 {
     d.map_or(0, |v| v.as_secs().min(u32::MAX.into()) as u32)
 }
-pub async fn panel_command(step: i16, click: bool, rich: bool) -> Result<Display> {
+pub async fn panel_command(step: i16, click: bool, swipe: i16, rich: bool) -> Result<Display> {
     timeout(Duration::from_secs(2), async {
         let c = client().await?;
         let mut s = c.command(cmd::Status).await?;
@@ -240,7 +252,15 @@ pub async fn panel_command(step: i16, click: bool, rich: bool) -> Result<Display
         if click && s.state != PlayState::Stopped {
             c.command(cmd::SetPause(s.state == PlayState::Playing)).await?;
         }
-        if click || step != 0 { s = c.command(cmd::Status).await?; }
+        let playing = s.current_song.filter(|_| swipe != 0 && s.state != PlayState::Stopped);
+        if let Some((_, id)) = playing {
+            // By its id, because the positions change while a card replaces the old tracks.
+            let queue = c.command(cmd::Queue).await?;
+            let at = queue.iter().position(|track| track.id == id);
+            let to = at.and_then(|at| swiped(at, queue.len(), swipe)).and_then(|to| queue.get(to));
+            if let Some(track) = to { c.command(cmd::Play::song(track.id)).await?; }
+        }
+        if click || step != 0 || swipe != 0 { s = c.command(cmd::Status).await?; }
         let state = match s.state {
             PlayState::Playing => "play",
             PlayState::Paused => "pause",
@@ -331,6 +351,24 @@ mod tests {
         assert_eq!(delta(25, i16::MAX), 45);
         assert_eq!(delta(25, i16::MIN), 5);
         assert_eq!(display_text("Łódź – Zażółć"), "Lodz - Zazolc");
+    }
+    #[test]
+    fn a_swipe_moves_through_the_queue_and_stays_in_it() {
+        assert_eq!(swiped(0, 3, -1), Some(1));
+        assert_eq!(swiped(2, 3, 1), Some(1));
+        // The first track starts again, the last one plays on.
+        assert_eq!(swiped(0, 3, 1), Some(0));
+        assert_eq!(swiped(2, 3, -1), None);
+        assert_eq!(swiped(0, 1, 1), Some(0));
+        assert_eq!(swiped(0, 1, -1), None);
+        // Several swipes before the next answer of the player.
+        assert_eq!(swiped(4, 9, -3), Some(7));
+        assert_eq!(swiped(4, 9, 3), Some(1));
+        assert_eq!(swiped(4, 9, i16::MIN), Some(8));
+        assert_eq!(swiped(4, 9, i16::MAX), Some(0));
+        assert_eq!(swiped(4, 9, 0), None);
+        assert_eq!(swiped(0, 0, -1), None);
+        assert_eq!(swiped(0, 0, 1), None);
     }
     #[test]
     fn the_panel_shows_the_knob_range() {
