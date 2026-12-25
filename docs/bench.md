@@ -72,11 +72,40 @@ Selections were made with `tapofon play`, because there was no card reader.
 
 The checks of the panel are in the bench record of tapofon-panel.
 
+## 2026-12-25: the merged version
+
+- Board: the same Pi with the same reader
+- H: `633369a`, `main` with #4, #6 and #7 merged, installed the same way
+
+### On the device
+
+| Check | System | Result |
+|---|---|---|
+| Update in place | H | switched on for a trial first, then kept. No failed unit, the queue and the volume stay the same |
+| Start after a stop without a shutdown, probably a power cut | G | the reader is ready 10.6 seconds after the kernel |
+| Album started with a card | G | 12 tracks to the end, then silence |
+| Two more cards bound, seven in all | H | each started its album, also while the other album was playing |
+
+### Traffic of another computer during music
+
+The Pi checks every 16 seconds whether the share answers for the playing file. All with G, on 2.4 GHz.
+
+| Traffic of the other computer | Checks | Over 1 s | Longest |
+|---|---|---|---|
+| Download over 5 GHz, 317 MB at about 2.5 Mbit/s | 65 | 0 | 0.3 s |
+| Download over the 2.4 GHz channel of the Pi, 282 MB at about 5 Mbit/s | 16 | 5 | 6.2 s |
+| The end of this download, and a copy to the share at about 5 Mbit/s over the same channel | 7 | 5 | no answer in 10 s |
+| The copy alone, held at 1.5 Mbit/s | 8 | 0 | 0.6 s |
+| The copy alone, 4 Mbit/s on average. The copy program slowed it down when the router answered the Pi slowly | 30 | 11 | 3.8 s |
+
+The music went on. The track that played during the missing answer took six seconds longer than it lasts.
+The player logged no lack of data, so the delay probably arose on the way to the speaker.
+
 ## Open
 
 - Two cards together on the reader, a retry after a lost share, reading through the printed
   wall, phones and bank cards
-- The merged version of #7 (`0830db1`) on the device, and with it an audiobook with a card
+- The knob, a press and a swipe with H, and an audiobook with a card
 - Speaker off for half a minute while an album plays
 - A whole album where the player will stand
 - An idle night with the panel connected
@@ -90,8 +119,9 @@ The checks of the panel are in the bench record of tapofon-panel.
 - Cold start with a card left on the reader for a minute. Nothing may play until it is lifted
   and put back
 - Sound while the 2.4 GHz band is busy. It broke up for about five minutes on 2026-12-23 and
-  for about ten minutes on G on 2026-12-25, while the answers of the share took seconds. Wi-Fi
-  and Bluetooth of the Pi share one radio. A network cable and Wi-Fi on 5 GHz are not tried
+  for about ten minutes on G on 2026-12-25, while the answers of the share took seconds. Later
+  that night they took seconds again. Whether the sound broke up then was not recorded. Wi-Fi and
+  Bluetooth of the Pi share one radio. A network cable and Wi-Fi on 5 GHz are not tried
 
 ## Known faults
 
