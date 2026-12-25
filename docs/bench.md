@@ -88,7 +88,8 @@ The checks of the panel are in the bench record of tapofon-panel.
 
 ### Traffic of another computer during music
 
-The Pi checks every 16 seconds whether the share answers for the playing file. All with G, on 2.4 GHz.
+The Pi checks every 16 seconds whether the share answers for the playing file. All with G, and with the Pi on
+2.4 GHz.
 
 | Traffic of the other computer | Checks | Over 1 s | Longest |
 |---|---|---|---|
@@ -98,8 +99,9 @@ The Pi checks every 16 seconds whether the share answers for the playing file. A
 | The copy alone, held at 1.5 Mbit/s | 8 | 0 | 0.6 s |
 | The copy alone, 4 Mbit/s on average. The copy program slowed it down when the router answered the Pi slowly | 30 | 11 | 3.8 s |
 
-The music went on. The track that played during the missing answer took six seconds longer than it lasts.
-The player logged no lack of data, so the delay probably arose on the way to the speaker.
+The music went on. The track that played during the missing answer took six seconds longer than it lasts,
+and the player logged no lack of data. Two other tracks took their normal time although single checks took
+six and nine seconds. So slow answers of the share alone do not tell whether the sound suffers.
 
 ## Open
 
